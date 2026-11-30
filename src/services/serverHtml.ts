@@ -33,7 +33,9 @@ export interface HtmlPolicy {
   attrs: Readonly<Record<string, readonly string[]>>;
 }
 
-const TEXT_TAGS = ['BR', 'B', 'STRONG', 'I', 'EM', 'U', 'P', 'DIV', 'SPAN', 'UL', 'OL', 'LI'];
+// Il barrato in tutte le sue grafie: <s> e' quello che scrive l'editor dei banner
+// (TipTap); toglierlo lasciava il testo dritto in Home Page (SXADV-6305.1).
+const TEXT_TAGS = ['BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'P', 'DIV', 'SPAN', 'UL', 'OL', 'LI'];
 const RICH_TEXT_TAGS = ['FONT', 'SMALL', 'SUB', 'SUP', 'PRE', 'CODE', 'HR', 'NOBR', 'CENTER', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
 const TABLE_TAGS = ['TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION', 'COLGROUP', 'COL'];
 const LINK_AND_IMAGE_ATTRS = {
