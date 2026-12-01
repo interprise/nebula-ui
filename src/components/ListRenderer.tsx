@@ -3820,7 +3820,10 @@ const ListRenderer: React.FC<ListRendererProps> = ({ ui, onAction, onChange, onG
           section header) so users who had scrolled a long list could reach it
           without scrolling back; detail grids paginate now, so a single bar on
           top is both enough and consistent with the page toolbar (SXADV-5693). */}
-      {(hasGridActions || layoutPlacement === 'grid-band') && (
+      {/* Il titolo da solo basta a tenere la banda: una griglia senza XLS e
+          Stampa (gridExportActions="false" sull'item, SXADV-6318) non deve
+          perdere anche il nome. */}
+      {(hasGridActions || showsGridTitle || layoutPlacement === 'grid-band') && (
         <div className="toolbar grid-actions" style={{ display: 'flex', alignItems: 'center' }}>
           {gridActions && hasGridActions && (
           <Space wrap size="small">
