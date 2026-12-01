@@ -122,7 +122,8 @@ async function freshPage(ctx) {
 }
 
 /* ---- i casi ------------------------------------------------------------- */
-const DANGEROUS = /on\w+\s*=|<script|<iframe|<svg|javascript:|onerror|onload|onclick|ontoggle|onmouseover/i;
+// `(?<![\w-])`: `contenteditable=` dei nodi immagine di TipTap non e' un on* (SXADV-6314).
+const DANGEROUS = /(?<![\w-])on\w+\s*=|<script|<iframe|<svg|javascript:|onerror|onload|onclick|ontoggle|onmouseover/i;
 
 const TESTS = [
   /* -- A) sicurezza -- */
@@ -165,11 +166,13 @@ const TESTS = [
       els.map((b) => ({ label: b.textContent, title: b.getAttribute('title') })));
     const expected = [
       ['B', 'Grassetto'], ['I', 'Corsivo'], ['U', 'Sottolineato'], ['S', 'Barrato'],
-      ['H1', 'Titolo 1'], ['H2', 'Titolo 2'], ['¶', 'Paragrafo'],
-      ['• List', 'Elenco puntato'], ['1. List', 'Elenco numerato'], ['❝', 'Citazione'],
+      ['H1', 'Titolo 1'], ['H2', 'Titolo 2'],
+      ['• List', 'Elenco puntato'], ['1. List', 'Elenco numerato'],
       ['⯇', 'Allinea a sinistra'], ['≡', 'Centra'], ['⯈', 'Allinea a destra'],
       ['A', 'Colore testo'], ['🖍', 'Colore sfondo'],
-      ['🔗', 'Inserisci/modifica link'], ['⏎', 'Linea orizzontale'], ['⨯', 'Rimuovi formattazione'],
+      ['🔗', 'Inserisci/modifica link'], ['⏎', 'Linea orizzontale'], ['⨯', 'Rimuovi formattazione'], ['🖼', 'Inserisci immagine'],
+      // Paragrafo e Citazione tolti in SXADV-6305, Sorgente HTML aggiunto in SXADV-5948.
+      ['</>', 'Sorgente HTML'],
     ];
     const got = btns.map((b) => [b.label, b.title]);
     check('barra identica (pulsanti/ordine/etichette/title)',

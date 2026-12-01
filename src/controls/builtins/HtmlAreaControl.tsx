@@ -1,13 +1,16 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { ColorPicker } from 'antd';
 import type { AggregationColor } from 'antd/es/color-picker/color';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, Color, BackgroundColor } from '@tiptap/extension-text-style';
+import Image from '@tiptap/extension-image';
 import type { ControlComponent } from '../types';
 import TextAreaControl from './TextAreaControl';
 import { useCommonProps, useCommitReload, getFieldName } from '../helpers';
+import { useFeedback } from '../../hooks/feedback';
+import { reduceImage, MAX_FIELD_BYTES } from './htmlImage';
 import './HtmlAreaControl.css';
 
 /** Rich-text (HTML) editor for the `HtmlArea` control type — e.g. the
@@ -25,11 +28,12 @@ import './HtmlAreaControl.css';
 const FREEMARKER_DIRECTIVE = /<\/?[#@]|\[\/?[#@]|\$\{[^}]*[<>&]/;
 
 /** Contenuti HTML che l'editor non sa rappresentare e alla prima modifica
- *  butterebbe via: tabelle, immagini, `<font>`, `<center>`, un documento intero
+ *  butterebbe via: tabelle, `<font>`, `<center>`, un documento intero
  *  con `<style>`. Un template email HTML scritto a mano li ha spesso; si
  *  modificano come sorgente (SXADV-5948). I `<div>` restano all'editor, che li
- *  fa paragrafi: i banner del legacy ne hanno. */
-const FOREIGN_HTML = /<\/?(?:table|tbody|thead|tfoot|tr|td|th|img|font|center|html|head|body|style|title|meta|iframe|form|input|map|area|video|audio|object|embed|svg)\b/i;
+ *  fa paragrafi: i banner del legacy ne hanno. Le immagini restano all'editor
+ *  se sono di quelle che sa tenere (vedi hasForeignImage, SXADV-6314). */
+const FOREIGN_HTML = /<\/?(?:table|tbody|thead|tfoot|tr|td|th|font|center|html|head|body|style|title|meta|iframe|form|input|map|area|video|audio|object|embed|svg)\b/i;
 
 /** Un tag HTML vero, per nome: un `<Mario>` scritto come segnaposto non lo e'. */
 const HTML_TAG = /<\/?(?:a|abbr|b|big|blockquote|body|br|caption|center|cite|code|col|colgroup|dd|del|div|dl|dt|em|font|h[1-6]|head|hr|html|i|img|ins|li|mark|meta|ol|p|pre|q|s|small|span|strike|strong|style|sub|sup|table|tbody|td|tfoot|th|thead|title|tr|tt|u|ul)(?:\s[^<>]*)?\/?>/i;
@@ -85,9 +89,51 @@ function hasForeignStyle(value: string): boolean {
   return false;
 }
 
+/** Gli attributi di un `<img>` che l'estensione Image dell'editor conserva. */
+const EDITOR_IMG_ATTRS = new Set(['src', 'alt', 'title', 'width', 'height']);
+
+/** Le sole immagini che l'editor tiene: quelle messe col pulsante, cioe' un
+ *  `data:` di un'immagine raster. Un'immagine da URL (esterno o relativo) non
+ *  si incorpora in invio e in una mail resterebbe un link da "scaricare". */
+const EDITOR_IMG_SRC = /^\s*data:image\/(?:png|jpe?g|gif|webp);base64,/i;
+
+/** Un `<img>` che l'editor non sa tenere: un attributo che perderebbe (`style`,
+ *  `align`, `border`, `usemap`…) o un src che non e' un'immagine incorporata.
+ *  Le immagini messe con l'editor (SXADV-6314) restano all'editor; le altre si
+ *  modificano come sorgente, come prima. */
+function hasForeignImage(value: string): boolean {
+  for (const tag of value.matchAll(/<img\b([^>]*)>/gi)) {
+    let src = '';
+    for (const attr of tag[1].matchAll(/([^\s=/]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+      const name = attr[1].toLowerCase();
+      if (!EDITOR_IMG_ATTRS.has(name)) return true;
+      if (name === 'src') src = attr[2] ?? attr[3] ?? attr[4] ?? '';
+    }
+    if (!EDITOR_IMG_SRC.test(src)) return true;
+  }
+  return false;
+}
+
+/** L'estensione Image che accetta solo le immagini incorporate: un'immagine da
+ *  URL incollata da una pagina web non entra (come prima di SXADV-6314), cosi'
+ *  il valore salvato si riapre sempre nell'editor e non nel sorgente. */
+const EmbeddedImage = Image.extend({
+  parseHTML() {
+    return [{
+      tag: 'img[src]',
+      getAttrs: (el) => (EDITOR_IMG_SRC.test((el as HTMLElement).getAttribute('src') ?? '') ? null : false),
+    }];
+  },
+});
+
 /** Il corpo si scrive come sorgente, non con l'editor. */
 const needsSource = (value: string) =>
-  FREEMARKER_DIRECTIVE.test(value) || FOREIGN_HTML.test(value) || hasForeignStyle(value);
+  FREEMARKER_DIRECTIVE.test(value) || FOREIGN_HTML.test(value) || hasForeignStyle(value) || hasForeignImage(value);
+
+/** La larghezza a cui un'immagine si mostra (attributo `width`): i pixel veri
+ *  restano fino a 1200 per gli schermi densi, ma Outlook ignora i CSS e senza
+ *  attributo la mostrerebbe a grandezza piena, oltre la colonna di una mail. */
+const IMAGE_DISPLAY_WIDTH = 600;
 
 const HtmlAreaControl: ControlComponent = (props) => {
   const value = typeof props.control.value === 'string' ? props.control.value : '';
@@ -107,6 +153,20 @@ const RichHtmlArea = ({
   const { disabled } = useCommonProps(control);
   const { store, commit } = useCommitReload(control, onChange, onAction);
   const fieldName = getFieldName(control);
+  const feedback = useFeedback();
+  // L'editor nasce dopo gli handler che lo usano: lo si legge da una ref.
+  const editorRef = useRef<Editor | null>(null);
+  const insertFiles = (files: FileList | null | undefined, pos?: number): boolean => {
+    const images = Array.from(files ?? []).filter((f) => f.type.startsWith('image/'));
+    if (!images.length || !editorRef.current) return false;
+    void insertImages(editorRef.current, images, feedback.error, pos);
+    return true;
+  };
+  // L'ultimo valore entro il limite: un incolla di HTML con immagini (anche
+  // copiate dallo stesso editor) non passa dal pulsante, e va fermato qui.
+  // null = non ancora misurato: il primo valore (quello del server) si accetta
+  // sempre, anche se e' gia' oltre il limite, e si puo' solo accorciare.
+  const lastAccepted = useRef<string | null>(null);
   const initialValue = editorContent(typeof control.value === 'string' ? control.value : '');
 
   const editor = useEditor({
@@ -121,16 +181,52 @@ const RichHtmlArea = ({
       Color,
       BackgroundColor,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      // In linea, come le scriveva CKEditor: un'immagine dentro un paragrafo
+      // resta li' e non lo spezza (SXADV-6314).
+      EmbeddedImage.configure({ inline: true, allowBase64: true }),
     ],
+    editorProps: {
+      // Immagini incollate o trascinate: stessa riduzione del pulsante.
+      // I file degli appunti solo se non c'e' testo: Word ed Excel su Windows
+      // mettono accanto all'HTML anche un'immagine della selezione, e il
+      // paragrafo incollato diventerebbe una foto del paragrafo.
+      handlePaste: (_view, event) => {
+        const data = event.clipboardData;
+        if (!data || data.getData('text/plain').trim()) return false;
+        return insertFiles(data.files);
+      },
+      // Trascinata: nel punto in cui la si lascia, non dove era il cursore.
+      handleDrop: (view, event) => {
+        const drag = event as DragEvent;
+        const pos = view.posAtCoords({ left: drag.clientX, top: drag.clientY })?.pos;
+        return insertFiles(drag.dataTransfer?.files, pos);
+      },
+    },
     content: initialValue,
     editable: !disabled,
+    onCreate: ({ editor }) => {
+      lastAccepted.current = editor.isEmpty ? '' : editor.getHTML();
+    },
     onUpdate: ({ editor }) => {
       // Serialize to HTML; an empty document stores '' (not TipTap's "<p></p>")
       // so mandatory checks and "no home-page text" reads stay correct.
-      store(editor.isEmpty ? '' : editor.getHTML());
+      const html = editor.isEmpty ? '' : editor.getHTML();
+      // Oltre il limite (e cresciuto): si torna all'ultimo valore buono e lo si
+      // dice. Un testo gia' oltre il limite si puo' sempre accorciare.
+      const last = lastAccepted.current;
+      if (last !== null && html.length > MAX_FIELD_BYTES && html.length > last.length) {
+        editor.commands.setContent(last, { emitUpdate: false });
+        feedback.error(fieldTooLarge());
+        return;
+      }
+      lastAccepted.current = html;
+      store(html);
     },
     onBlur: () => commit(),
   });
+  useEffect(() => {
+    editorRef.current = editor;
+  }, [editor]);
 
   // Re-sync when the server sends a different value (form reload / round-trip).
   // The parent writes field edits to a ref without setState, so `control.value`
@@ -141,6 +237,7 @@ const RichHtmlArea = ({
     const current = editor.isEmpty ? '' : editor.getHTML();
     if (incoming !== current) {
       editor.commands.setContent(incoming, { emitUpdate: false });
+      lastAccepted.current = editor.isEmpty ? '' : editor.getHTML();
     }
   }, [editor, control.value]);
 
@@ -235,6 +332,50 @@ function ColorTrigger({
   );
 }
 
+/** Il messaggio quando il campo supererebbe MAX_FIELD_BYTES. */
+const fieldTooLarge = () =>
+  `Il testo con le immagini supererebbe ${Math.round(MAX_FIELD_BYTES / 1024)} KB: `
+  + 'l\'immagine non è stata inserita. Usarne di più piccole o meno numerose.';
+
+/** Il testo alternativo: il nome del file, non quello generico degli appunti. */
+const altFromFile = (name: string) => {
+  const base = name.replace(/\.[^.]+$/, '');
+  return /^image$/i.test(base) ? '' : base;
+};
+
+/**
+ * Riduce e inserisce le immagini nel punto del cursore (o in `pos`, dove sono
+ * state lasciate). Se il campo supererebbe MAX_FIELD_BYTES l'immagine non entra
+ * e l'utente lo sa: oltre quella misura il post del form verrebbe rifiutato da
+ * Tomcat (HTTP 400). Il valore e' sorvegliato anche in onUpdate, per l'HTML
+ * incollato.
+ */
+async function insertImages(editor: Editor, files: File[], showError: (text: string) => void, pos?: number) {
+  let at = pos;
+  for (const file of files) {
+    let reduced;
+    try {
+      reduced = await reduceImage(file);
+    } catch (e) {
+      showError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (editor.isDestroyed) return;
+    const current = editor.isEmpty ? 0 : editor.getHTML().length;
+    if (current + reduced.src.length > MAX_FIELD_BYTES) {
+      showError(fieldTooLarge());
+      return;
+    }
+    const width = Math.min(reduced.width, IMAGE_DISPLAY_WIDTH);
+    const height = Math.round((reduced.height * width) / reduced.width);
+    const image = { src: reduced.src, alt: altFromFile(file.name), width, height };
+    const chain = editor.chain().focus();
+    if (at !== undefined && at <= editor.state.doc.content.size) chain.setTextSelection(at);
+    chain.setImage(image).run();
+    at = undefined; // le successive seguono la prima
+  }
+}
+
 /** Minimal formatting toolbar. Kept intentionally small — banner HTML needs
  *  basic inline styling, headings, lists and links, not a full word processor.
  *  Niente "Paragrafo" (doppione: H1/H2 si tolgono ripremendoli) ne' "Citazione"
@@ -242,6 +383,9 @@ function ColorTrigger({
  *  ha giudicati superflui (SXADV-6305.2). Le citazioni gia' salvate restano: lo
  *  StarterKit le conosce ancora. */
 function HtmlAreaToolbar({ editor, onSource }: { editor: Editor; onSource: () => void }) {
+  const feedback = useFeedback();
+  // Callback ref in uno stato: l'handler del pulsante non legge una ref.
+  const [fileInput, setFileInput] = useState<HTMLInputElement | null>(null);
   // Force a re-render on every editor transaction so button active-state tracks
   // the current selection.
   const [, force] = useReducer((n: number) => n + 1, 0);
@@ -315,6 +459,19 @@ function HtmlAreaToolbar({ editor, onSource }: { editor: Editor; onSource: () =>
       {b('⨯', 'Rimuovi formattazione', false, () =>
         editor.chain().focus().unsetAllMarks().clearNodes().run())}
       <span className="htmlarea-sep" />
+      {b('🖼', 'Inserisci immagine', false, () => fileInput?.click())}
+      <input
+        ref={setFileInput}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (files.length) void insertImages(editor, files, feedback.error);
+        }}
+      />
       {/* Il sorgente HTML: per le direttive FreeMarker dei Template Email
           (`<#if>`, `<#list>`), che nell'editor diventerebbero testo (SXADV-5948). */}
       {b('</>', 'Sorgente HTML', false, onSource)}
