@@ -31,6 +31,7 @@ import {
   FontSizeOutlined,
   CheckOutlined,
   PlusOutlined,
+  PlusSquareOutlined,
   AppstoreAddOutlined,
 } from '@ant-design/icons';
 import type {
@@ -2708,6 +2709,9 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
     // Only buttons that open something durable set it; one-shot actions
     // (logout, cambio password, modali) get the press feedback only.
     active?: boolean;
+    // Spento a vista ma cliccabile, come il «+» delle schede al limite di
+    // sessioni: il clic spiega perche' non si apre (SXADV-5786).
+    off?: boolean;
   };
 
   // The menu function the active tab is showing, if it was opened from the menu
@@ -2732,20 +2736,36 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   ];
 
   // The menu/documentale toggle, in both modes too. It comes after Posta
-  // Elettronica so that Schermo intero sits right under Esci (SXADV-5955); in
-  // documentale mode there is no email button and it follows Schermo intero.
+  // Elettronica so that Schermo intero stays near the top, right after the
+  // session functions (SXADV-5955; Nuova sessione sits between Esci and Cambio
+  // Password since SXADV-5786); in documentale mode there is no email button
+  // and it follows Schermo intero.
   const cdmsToggleButton: AppBarButton =
     { key: 'cdms', icon: sidebarMode === 'cdms' ? <AppstoreOutlined /> : <FileTextOutlined />, tooltip: sidebarMode === 'cdms' ? 'Gestionale' : 'Documentale', onClick: () => sidebarMode === 'cdms' ? tornaAlGestionale() : enterDocumentale(), visible: !!loginInfo.cdms, active: sidebarMode === 'cdms' };
 
+  // Nuova sessione anche qui, subito dopo Esci, come nel legacy (SXADV-5786):
+  // e' il «+» della barra schede, con lo stesso gestore (limite di sessioni
+  // compreso). Solo nel gestionale: nel documentale il «+» non c'e'.
+  const newSessionButton: AppBarButton = {
+    key: 'newSession',
+    icon: <PlusSquareOutlined />,
+    tooltip: atSessionLimit ? `Limite di ${sessionLimit} sessioni raggiunto` : 'Nuova sessione',
+    onClick: () => handleTabEdit('', 'add'),
+    visible: true,
+    off: atSessionLimit,
+  };
+
+  const [esciButton, ...dopoEsciButtons] = commonBarButtons;
   const appBarButtons: AppBarButton[] = [
-    ...commonBarButtons,
+    esciButton,
+    newSessionButton,
+    ...dopoEsciButtons,
     { key: 'email', icon: <MailOutlined />, tooltip: 'Posta Elettronica', onClick: () => handleMenuClick('menu.emailSent', 'Posta Elettronica'), visible: !!loginInfo.emailSent, active: activeMenuId === 'menu.emailSent' },
     cdmsToggleButton,
     // Agenda nascosta per ora: il pannello agenda non è ancora portato sul
     // client React. Per riattivarla: visible: !!loginInfo.agendaList
     { key: 'agenda', icon: <CalendarOutlined />, tooltip: 'Agenda', onClick: () => api.postAction2('ViewAgenda'), visible: false },
     { key: 'areaDoc', icon: <PrinterOutlined />, tooltip: 'Area Documenti', onClick: () => handleMenuClick('menu.cdmsRisorseDocAreaList', 'Area Documenti'), visible: !!loginInfo.areaDocumenti, active: activeMenuId === 'menu.cdmsRisorseDocAreaList' },
-    // newSession moved to tab bar add button
     { key: 'help', icon: <QuestionCircleOutlined />, tooltip: 'Aiuto', onClick: () => {
       const fw = (window as unknown as Record<string, unknown>).FreshworksWidget as ((...args: unknown[]) => void) | undefined;
       if (fw) fw('open');
@@ -2854,8 +2874,10 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
                   danger={b.danger}
                   icon={b.icon}
                   onClick={b.onClick}
-                  className={b.active ? 'app-bar-btn app-bar-btn-active' : 'app-bar-btn'}
+                  aria-label={b.key === 'newSession' ? 'Nuova sessione' : b.tooltip}
+                  className={['app-bar-btn', b.active && 'app-bar-btn-active', b.off && 'app-bar-btn-off'].filter(Boolean).join(' ')}
                   aria-current={b.active ? 'true' : undefined}
+                  aria-disabled={b.off || undefined}
                 />
               </Badge>
             </Tooltip>

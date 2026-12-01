@@ -654,8 +654,12 @@ html, body {
 /* Limite di sessioni raggiunto (run property `session.limit`): il "+" si
    spegne come faceva il client legacy. Resta cliccabile - antd non sa
    disabilitare questo bottone - e il clic si ferma in handleTabEdit con un
-   avviso, che e' anche l'unico modo per dire PERCHE' non si apre. */
-.session-tabs-full .ant-tabs-nav-add {
+   avviso, che e' anche l'unico modo per dire PERCHE' non si apre.
+   Il pulsante «Nuova sessione» della barra laterale (SXADV-5786) si spegne
+   allo stesso modo: e' un Button di antd e si potrebbe disabilitare, ma resta
+   cliccabile per dare lo stesso avviso. */
+.session-tabs-full .ant-tabs-nav-add,
+.app-bar .app-bar-btn-off {
   opacity: 0.4;
   cursor: not-allowed;
 }

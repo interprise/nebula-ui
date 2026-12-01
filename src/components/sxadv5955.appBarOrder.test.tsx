@@ -5,7 +5,8 @@ import type { LoginInfo } from '../types/ui';
 
 // SXADV-5955 (collaudo, Elena): nella barra verticale scura a sinistra della
 // Home, "Documentale" sta DOPO "Posta Elettronica", cosi' che "Schermo intero"
-// salga subito sotto "Esci" (e sotto Cambio Password, quando c'e').
+// stia in alto, dopo le funzioni di sessione: Esci, Nuova sessione (SXADV-5786,
+// solo nel gestionale) e Cambio Password, quando c'e'.
 //
 // La prova rende davvero la Shell (render lato server: niente DOM, niente
 // effetti) e legge i tooltip dei pulsanti della app bar nell'ordine in cui
@@ -77,9 +78,10 @@ beforeEach(() => {
 });
 
 describe('SXADV-5955: ordine della app bar', () => {
-  it('modalita\' menu, utente con tutto: Esci, Cambio Password, Schermo intero, Posta Elettronica, Documentale, poi il resto come prima', async () => {
+  it('modalita\' menu, utente con tutto: Esci, Nuova sessione, Cambio Password, Schermo intero, Posta Elettronica, Documentale, poi il resto come prima', async () => {
     expect((await appBarTooltips(fullLogin)).map(short)).toEqual([
       'Esci',
+      'Nuova sessione',
       'Cambio Password',
       'Schermo intero',
       'Posta Elettronica',
@@ -96,22 +98,22 @@ describe('SXADV-5955: ordine della app bar', () => {
     ]);
   });
 
-  it('senza Cambio Password (SSO) Schermo intero sta subito sotto Esci', async () => {
+  it('senza Cambio Password (SSO) Schermo intero segue Esci e Nuova sessione', async () => {
     const t = (await appBarTooltips({ ...fullLogin, changePassword: false })).map(short);
-    expect(t.slice(0, 4)).toEqual(['Esci', 'Schermo intero', 'Posta Elettronica', 'Documentale']);
+    expect(t.slice(0, 5)).toEqual(['Esci', 'Nuova sessione', 'Schermo intero', 'Posta Elettronica', 'Documentale']);
   });
 
   it('senza Posta Elettronica Documentale segue direttamente Schermo intero', async () => {
     const t = (await appBarTooltips({ ...fullLogin, emailSent: false })).map(short);
     expect(t).not.toContain('Posta Elettronica');
-    expect(t.slice(0, 5)).toEqual(['Esci', 'Cambio Password', 'Schermo intero', 'Documentale', 'Area Documenti']);
+    expect(t.slice(0, 6)).toEqual(['Esci', 'Nuova sessione', 'Cambio Password', 'Schermo intero', 'Documentale', 'Area Documenti']);
   });
 
   it('senza documentale (cdms falso) Documentale non compare e il resto non si sposta', async () => {
     const t = (await appBarTooltips({ ...fullLogin, cdms: false })).map(short);
     expect(t).not.toContain('Documentale');
     expect(t).not.toContain('Gestionale');
-    expect(t.slice(0, 5)).toEqual(['Esci', 'Cambio Password', 'Schermo intero', 'Posta Elettronica', 'Area Documenti']);
+    expect(t.slice(0, 6)).toEqual(['Esci', 'Nuova sessione', 'Cambio Password', 'Schermo intero', 'Posta Elettronica', 'Area Documenti']);
   });
 
   it('modalita\' documentale: Gestionale segue Schermo intero e precede le funzioni del documentale', async () => {
