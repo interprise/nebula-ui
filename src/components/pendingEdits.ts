@@ -21,19 +21,20 @@ function isPosted(ctrl: UIControl): boolean {
  *  il filtro Stato (SXADV-5989.Z). */
 export function extractFormValues(ui: UITree): Record<string, string | string[]> {
   const values: Record<string, string | string[]> = {};
-  const walkRows = (rows: UIRow[]) => {
+  const walkRows = (rows: UIRow[], pageType: number | undefined) => {
     for (const row of rows) {
       for (const cell of row.cells) {
         const ctrl = cell.control;
-        if (ctrl) collect(ctrl);
-        if (cell.rows) walkRows(cell.rows);
+        if (ctrl) collect(ctrl, pageType);
+        if (cell.rows) walkRows(cell.rows, pageType);
       }
     }
   };
-  const collect = (ctrl: UIControl) => {
+  const collect = (ctrl: UIControl, pageType: number | undefined) => {
     if (isPosted(ctrl)) {
       const name = ctrl.name || ctrl.id;
-      if (name && ctrl.value != null && typeof ctrl.value !== 'object') {
+      if (name && ctrl.value != null && typeof ctrl.value !== 'object'
+        && !isEchoedSelection(ctrl, pageType)) {
         values[name] = String(ctrl.value);
       }
       // Array dichiarati dal controllo stesso: un `value` array non basta, per
@@ -56,18 +57,54 @@ export function extractFormValues(ui: UITree): Record<string, string | string[]>
       }
     }
     // Recurse into embedded/detail views and tabs
-    if (ctrl.contentRows) walkRows(ctrl.contentRows);
+    const inner = innerPageType(ctrl, pageType);
+    if (ctrl.contentRows) walkRows(ctrl.contentRows, inner);
     // Le viste embedded/detail portano le righe in `control.rows`. Una lista
     // no: vedi isList.
     const rows = viewRows(ctrl);
-    if (rows && !isList(ctrl)) walkRows(rows);
+    if (rows && !isList(ctrl)) walkRows(rows, inner);
   };
   // Anche alla radice: una lista a pagina intera listEdit ha il rigo 0 "in
   // modifica" per il server, con i controlli nominati; raccolti qui partivano
   // con ogni Post e scrivevano CAP e nome di quel rigo su quello del pannello
   // (trovato con SXADV-4569 su Comuni: il flush prima di pagina successiva).
-  if (ui.rows && !isList(ui)) walkRows(ui.rows);
+  if (ui.rows && !isList(ui)) walkRows(ui.rows, ui.pageType);
   return values;
+}
+
+/** Scelta multipla fuori da una ricerca: la base non la semina, cosi' parte
+ *  solo quando l'utente la cambia (il controllo scrive i `formValues` da se').
+ *
+ *  In dettaglio CORE applica le chiavi spedite a ogni Post
+ *  (MultiSelectUIControl.postData, SXADV-5679): sostituisce la collezione del
+ *  record. Rimandata tale e quale a ogni richiesta, la selezione disegnata
+ *  dall'ultima resa completa cancellava quello che la pagina aveva cambiato
+ *  nel frattempo: in Estrazioni Dati il "Nuovo" del tab Elementi inclusi crea
+ *  il rigo, il Post della scelta nel lookup rimandava `listaItem` con i righi
+ *  di prima e DataView.setListaItem toglieva quello nuovo; il pannello si
+ *  chiudeva e il rigo spariva (SXADV-6321). Il legacy, per una scelta non
+ *  toccata, non spediva le chiavi. Un parametro assente per CORE e' "nessun
+ *  valore"; "$$DUMMY" (il campo nascosto del legacy) in dettaglio no: passa
+ *  dalla mappa di ricerca, di solito null, e il setter svuota la collezione.
+ *  In ricerca resta: lo rilegge ExecuteQuery (SXADV-5465, SXADV-5958). */
+function isEchoedSelection(ctrl: UIControl, pageType: number | undefined): boolean {
+  return ctrl.type === 'multiselect' && pageType !== 0;
+}
+
+/** Tipo della vista dentro un controllo che ne incorpora una. CORE manda
+ *  `pageType` solo alla radice; una detailView porta il tipo della sua vista
+ *  in `viewType` (LayoutManager -> DetailViewUIControl). Tab e viste
+ *  incorporate disegnate col builder del padre non portano niente: valgono
+ *  come la vista che le contiene. */
+function innerPageType(ctrl: UIControl, pageType: number | undefined): number | undefined {
+  if (typeof ctrl.pageType === 'number') return ctrl.pageType;
+  // ViewType.toString(): "query", "list", "detail", ...
+  switch (String(ctrl.viewType ?? '').toLowerCase()) {
+    case 'query': return 0;
+    case 'list': return 1;
+    case 'detail': return 2;
+    default: return pageType;
+  }
 }
 
 /** Contenuto a lista (pagina lista, lista incorporata). Le righe di una lista
