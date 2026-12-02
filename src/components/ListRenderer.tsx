@@ -1454,9 +1454,14 @@ const ListRenderer: React.FC<ListRendererProps> = ({ ui, onAction, onChange, onG
         // grows to the tallest cell — the legacy row height was driven by its
         // content, not fixed to one line (SXADV-5770.2). Columns edited in the
         // grid stay one line: a cell editor in a grown cell has nothing to gain.
+        // Un identificativo (UUID) non si legge a pezzi: il server marca la
+        // colonna `oneLine` e la cella resta su una riga, tagliata ai puntini,
+        // col valore intero nel suggerimento (UIControl.isColumnOneLine).
+        const clipped = !!colCtrl?.oneLine;
         const contentWraps = !NO_WRAP_CONTENT_TYPES.has(colCtrlType ?? '')
           && !isBooleanType(colCtrlType)
           && !editableColumns.has(idx)
+          && !clipped
           && !!colCtrl;
         if (isHtml || colAutoHeight || wrapColumns.has(idx)) {
           if (isHtml) cellRenderer = HtmlCellRenderer;
@@ -1625,6 +1630,7 @@ const ListRenderer: React.FC<ListRendererProps> = ({ ui, onAction, onChange, onG
           // contenuto non è testo e sborderebbe sulla riga sotto.
           autoHeight: oneLine ? !!customType : autoHeight,
           wrapText: oneLine ? false : wrapText,
+          ...(clipped ? { tooltipValueGetter: (p: { value?: unknown }) => (p.value == null ? '' : String(p.value)) } : {}),
           editable,
           cellEditor,
           cellEditorParams,
