@@ -33,6 +33,7 @@ import {
   PlusOutlined,
   PlusSquareOutlined,
   AppstoreAddOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons';
 import type {
   MenuItem,
@@ -79,6 +80,7 @@ import { schedaConModifiche, DOMANDA_MODIFICHE_NON_SALVATE } from './schedaModif
 import AddWidgetModal, { type WidgetAggiunto } from './AddWidgetModal';
 import { headerColor } from './headerColor';
 import { HeaderContextSelect } from './HeaderContextSelect';
+import { useHeaderFit } from './headerFit';
 import { centroIngranaggio } from './contextChangeGear';
 import { productLogo, applyBrandFavicon } from '../branding';
 import { treeHoldingTab, routesToTreePane, paneDetail } from './treeDetailRouting';
@@ -2724,6 +2726,16 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   // restituire all'area di editing.
   const { density, setDensity } = useDensity();
 
+  // Testata che cede pezzi quando non ci sta (SXADV-5907.3): perche' Azienda/Sede
+  // si leggano per intero cedono, in quest'ordine, Rel., logo azienda, etichette,
+  // logo grande e riquadro utente (login, profilo e release restano nel menu
+  // utente). Vedi headerFit.ts.
+  const headerRef = useRef<HTMLElement>(null);
+  const refitHeader = useHeaderFit(headerRef, [
+    immersive, density, loginInfo.customerKey, loginInfo.sede, loginInfo.aziende, loginInfo.sedi,
+    loginInfo.login, loginInfo.profile, loginInfo.dbVersion, loginInfo.logoaz, loginInfo.alfa, loginInfo.brand,
+  ]);
+
   // Session-level functions, kept in both sidebar modes.
   const commonBarButtons: AppBarButton[] = [
     { key: 'logout', icon: <LogoutOutlined />, tooltip: 'Esci', onClick: onLogout, visible: true, danger: true },
@@ -3007,6 +3019,8 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       <Layout style={{ marginLeft: immersive ? 0 : APPBAR_WIDTH + siderWidth, transition: 'margin-left 0.2s', minWidth: 0, maxWidth: immersive ? '100vw' : `calc(100vw - ${APPBAR_WIDTH + siderWidth}px)`, height: '100vh', overflow: 'hidden' }}>
         {!immersive && (
         <Header
+          ref={headerRef}
+          className="app-header"
           style={{
             padding: '0 16px',
             background: headerColor(loginInfo.bkColor),
@@ -3042,12 +3056,13 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
             <img
               src={productLogo(loginInfo.brand)}
               alt={loginInfo.brand || 'Pandora'}
-              className={loginInfo.brand === 'Pandora' ? 'product-logo-plate' : undefined}
-              style={{ height: 'var(--app-header-logo-h)', objectFit: 'contain', flexShrink: 0 }}
+              className={loginInfo.brand === 'Pandora' ? 'hdr-product-logo product-logo-plate' : 'hdr-product-logo'}
+              style={{ objectFit: 'contain', flexShrink: 0 }}
+              onLoad={refitHeader}
             />
             {loginInfo.alfa && <span className="alfa-badge">ALFA</span>}
             {loginInfo.dbVersion && (
-              <Text style={{ color: '#fff', whiteSpace: 'nowrap', opacity: 0.9, fontSize: 12 }}>Rel. {loginInfo.dbVersion}</Text>
+              <Text className="hdr-release" style={{ color: '#fff', whiteSpace: 'nowrap', opacity: 0.9, fontSize: 12 }}>Rel. {loginInfo.dbVersion}</Text>
             )}
           </div>
 
@@ -3075,6 +3090,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
                     // (SXADV-5639, 5454.1A: a 240px si leggeva "C.N.A. SERVIZI M...");
                     // si stringe solo se la testata non ha posto.
                     style={hdrSelectStyle}
+                    onDropdownClose={refitHeader}
                     options={loginInfo.aziende}
                   />
                 </div>
@@ -3095,6 +3111,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
                     loading={contextChanging}
                     disabled={contextChanging}
                     style={hdrSelectStyle}
+                    onDropdownClose={refitHeader}
                     options={loginInfo.sedi}
                   />
                 </div>
@@ -3111,18 +3128,22 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
               <img
                 src={`/entrasp/${loginInfo.logoaz}`}
                 alt="Azienda"
+                className="hdr-logoaz"
                 style={{ height: 'var(--app-header-logo-h)', maxWidth: 160, objectFit: 'contain' }}
-                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                onLoad={refitHeader}
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; refitHeader(); }}
               />
             )}
             <div className="login-chip">
-              <Text style={{ color: '#fff' }}>Utente: <Text strong style={{ color: '#fff' }}>{loginInfo.login}</Text></Text>
-              <Text style={{ color: '#fff' }}>Profilo: <Text strong style={{ color: '#fff' }}>{loginInfo.profile}</Text></Text>
+              <Text style={{ color: '#fff' }}><span className="login-chip-label">Utente: </span><Text strong style={{ color: '#fff' }}>{loginInfo.login}</Text></Text>
+              <Text style={{ color: '#fff' }}><span className="login-chip-label">Profilo: </span><Text strong style={{ color: '#fff' }}>{loginInfo.profile}</Text></Text>
             </div>
             <Dropdown
               menu={{
                 items: [
                   { key: 'user', label: `${loginInfo.login} (${loginInfo.profile})`, icon: <UserOutlined />, disabled: true },
+                  // La testata stretta cede la release (SXADV-5907.3): qui resta sempre leggibile.
+                  ...(loginInfo.dbVersion ? [{ key: 'release', label: `Rel. ${loginInfo.dbVersion}`, icon: <InfoCircleOutlined />, disabled: true }] : []),
                   { type: 'divider' as const, key: 'div' },
                   {
                     key: 'density',

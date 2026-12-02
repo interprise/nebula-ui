@@ -1198,6 +1198,25 @@ tr.breakRow td {
   line-height: 1.25;
 }
 
+/* Header logo: height from the chrome scale (SXADV-5742). */
+.hdr-product-logo {
+  height: var(--app-header-logo-h);
+}
+
+/* Narrow header (SXADV-5907.3): headerFit.ts writes data-drop on the header
+   with the pieces it gives up, in a fixed order, until Azienda/Sede read in
+   full and nothing spills. Login, profile and release stay in the user menu;
+   the company logo is decoration and is simply hidden. */
+.app-header[data-drop~="release"] .hdr-release,
+.app-header[data-drop~="logoaz"] .hdr-logoaz,
+.app-header[data-drop~="labels"] .login-chip-label,
+.app-header[data-drop~="chip"] .login-chip {
+  display: none;
+}
+.app-header[data-drop~="logo"] .hdr-product-logo {
+  height: calc(var(--app-header-logo-h) * 0.7);
+}
+
 /* Pandora mark in the header (SXADV-6115): the asset is navy on an opaque
    white ground, which over the company-coloured band reads as a white plate.
    Round its corners and keep a hairline so it does not look like a cut-out. */

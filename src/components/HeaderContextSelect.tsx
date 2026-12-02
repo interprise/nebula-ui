@@ -12,6 +12,9 @@ export interface HeaderContextSelectProps {
   disabled?: boolean;
   style?: CSSProperties;
   'aria-label'?: string;
+  /** Alla chiusura della tendina: a tendina aperta l'input e' vuoto, quindi chi
+   *  misura il testo (la testata, SXADV-5907.3) deve rifarlo adesso. */
+  onDropdownClose?: () => void;
 }
 
 const ignoreSearch = () => {};
@@ -55,6 +58,7 @@ export function HeaderContextSelect({
   disabled,
   style,
   'aria-label': ariaLabel,
+  onDropdownClose,
 }: HeaderContextSelectProps) {
   const label = useMemo(() => {
     if (value == null || value === '') return '';
@@ -84,6 +88,11 @@ export function HeaderContextSelect({
   const openedByClickRef = useRef(false);
   // Ogni chiusura (Esc, scelta, blur, clic) azzera l'origine dell'apertura.
   useEffect(() => { if (!open) openedByClickRef.current = false; }, [open]);
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (wasOpenRef.current && !open) onDropdownClose?.();
+    wasOpenRef.current = open;
+  }, [open, onDropdownClose]);
   // Mousedown che ha chiuso la tendina per un doppio clic lento: il suo click
   // non deve fare altro.
   const swallowClickRef = useRef(false);
