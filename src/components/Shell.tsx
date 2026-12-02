@@ -25,7 +25,6 @@ import {
   HomeOutlined,
   FolderAddOutlined,
   DeleteOutlined,
-  ReadOutlined,
   FullscreenOutlined,
   FullscreenExitOutlined,
   FontSizeOutlined,
@@ -2800,9 +2799,11 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
 
   // Documentale mode swaps the gestionale functions for the documentale ones —
   // the toolbar of the legacy documentale client (newdocs.js): gestione profili
-  // e utenti (admin), aggiungi albero (admin), cestino, wiki. Its "Gestionale"
+  // e utenti (admin), aggiungi albero (admin), cestino. Its "Gestionale"
   // button has no counterpart: the documentale is integrated here, and the
-  // toggle above already goes back to the menu (SXADV-5790).
+  // toggle above already goes back to the menu (SXADV-5790). Its wiki button is
+  // not offered: that wiki is obsolete and no longer exists, the documentation
+  // now lives in the database as per-field help (SXADV-5818.2).
   const cdmsBarButtons: AppBarButton[] = [
     ...commonBarButtons,
     cdmsToggleButton,
@@ -2810,7 +2811,6 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
     { key: 'cdmsUtenti', icon: <IdcardOutlined />, tooltip: 'Gestione Utenti', onClick: () => openCdmsFunzione('utenti'), visible: !!loginInfo.cdmsAdmin },
     { key: 'cdmsNewTree', icon: <FolderAddOutlined />, tooltip: 'Aggiungi Albero', onClick: () => openCdmsFunzione('nuovoAlbero'), visible: !!loginInfo.cdmsAdmin },
     { key: 'cdmsTrash', icon: <DeleteOutlined />, tooltip: 'Cestino', onClick: () => openCdmsFunzione('cestino'), visible: true },
-    { key: 'cdmsWiki', icon: <ReadOutlined />, tooltip: 'Aiuto', onClick: () => window.open(loginInfo.wikiUrl, '_blank', 'noopener'), visible: !!loginInfo.wikiUrl },
   ];
 
   const visibleBarButtons = (sidebarMode === 'cdms' ? cdmsBarButtons : appBarButtons).filter((b) => b.visible);

@@ -46,7 +46,6 @@ const fullLogin: LoginInfo = {
   customerKey: '44',
   cdms: true,
   cdmsAdmin: true,
-  wikiUrl: 'https://wiki.example/',
   emailSent: true,
   agendaList: true,
   avvisi: true,
@@ -127,7 +126,7 @@ describe('SXADV-5955: ordine della app bar', () => {
       'Gestione Utenti',
       'Aggiungi Albero',
       'Cestino',
-      'Aiuto',
+      // niente Aiuto: la vecchia wiki del documentale non c'e' piu' (SXADV-5818.2)
     ]);
   });
 });
