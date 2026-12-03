@@ -64,7 +64,7 @@ async function appBarTooltips(loginInfo: LoginInfo): Promise<string[]> {
   const html = await new Response(prelude).text();
   const start = html.indexOf('class="app-bar"');
   expect(start, 'la app bar non e\' stata resa').toBeGreaterThanOrEqual(0);
-  const end = html.indexOf('class="sidebar"', start);
+  const end = html.indexOf('class="sidebar', start);
   const bar = html.slice(start, end < 0 ? undefined : end);
   return [...bar.matchAll(/data-tooltip="([^"]*)"/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
 }

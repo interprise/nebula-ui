@@ -97,7 +97,7 @@ async function appBarHtml(loginInfo: LoginInfo): Promise<string> {
   const html = await new Response(prelude).text();
   const start = html.indexOf('class="app-bar"');
   expect(start, 'la app bar non e\' stata resa').toBeGreaterThanOrEqual(0);
-  const end = html.indexOf('class="sidebar"', start);
+  const end = html.indexOf('class="sidebar', start);
   return html.slice(start, end < 0 ? undefined : end);
 }
 

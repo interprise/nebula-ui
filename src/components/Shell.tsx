@@ -2912,7 +2912,9 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       {/* Sidebar with menu */}
       {!immersive && (
       <div
-        className="sidebar"
+        // Nel Documentale espanso la colonna e' flessibile e l'albero prende lo
+        // spazio che resta (SXADV-6326, global.css).
+        className={sidebarMode === 'cdms' && !collapsed ? 'sidebar sidebar-cdms' : 'sidebar'}
         style={{
           width: siderWidth,
           minWidth: siderWidth,

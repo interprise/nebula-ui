@@ -1855,7 +1855,24 @@ body[style*="cursor: wait"] * {
 .cdms-tree-container {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 100px);
+}
+/* Colonna del Documentale (SXADV-6326): l'albero prende l'altezza che resta sotto
+   banda, logo e casetta, e scorre dentro `.cdms-tree-content`. Prima aveva
+   `height: calc(100vh - 100px)`, che non contava quello che gli sta sopra: finiva
+   ~70px sotto il fondo della finestra e la colonna scorreva sempre, a qualunque
+   zoom. Gli altri figli non si stringono; sotto i 120px di albero (finestra molto
+   bassa) torna a scorrere la colonna, come nel menu del Gestionale, che resta a
+   blocchi. */
+.sidebar.sidebar-cdms {
+  display: flex;
+  flex-direction: column;
+}
+.sidebar.sidebar-cdms > * {
+  flex-shrink: 0;
+}
+.sidebar.sidebar-cdms > .cdms-tree-container {
+  flex: 1 1 0;
+  min-height: 120px;
 }
 .cdms-tree-riquadro {
   width: 280px;
