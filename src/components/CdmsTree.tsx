@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Tree, Input, Dropdown, App, Button, Popover } from 'antd';
+import { Tree, Input, Dropdown, App, Button, Popover, Typography } from 'antd';
 import {
   FolderOutlined,
   FolderOpenOutlined,
@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import type { DataNode, EventDataNode } from 'antd/es/tree';
 import * as api from '../services/api';
-import type { CdmsNode } from '../services/api';
+import type { CdmsCercaNode, CdmsNode } from '../services/api';
 import { useFeedback } from '../hooks/feedback';
 import { annullaADestra } from './annullaADestra';
 
@@ -45,30 +45,71 @@ function updateTreeNode(
   });
 }
 
-/** Collect all keys from nodes (for expand-all during filter) */
-function collectAllKeys(nodes: DataNode[]): React.Key[] {
-  const keys: React.Key[] = [];
+/**
+ * L'albero filtrato dalla risposta di CdmsCerca (SXADV-6327): i nodi arrivano coi padri
+ * prima dei figli. Sono aperti solo i padri, che mostrano le sole sottocartelle che portano
+ * a una trovata; una trovata resta chiusa e si apre a richiesta come nell'albero normale.
+ */
+function alberoDaRicerca(nodes: CdmsCercaNode[]): { nodi: DataNode[]; espanse: React.Key[] } {
+  const perId = new Map<string, DataNode>();
+  const radici: DataNode[] = [];
+  const espanse: React.Key[] = [];
   for (const n of nodes) {
-    keys.push(n.key);
-    if (n.children) keys.push(...collectAllKeys(n.children));
+    const nodo = toDataNode(n);
+    perId.set(n.cdmsId, nodo);
+    const padre = n.parentId != null ? perId.get(n.parentId) : undefined;
+    if (!padre) {
+      radici.push(nodo);
+      continue;
+    }
+    if (!padre.children) {
+      padre.children = [];
+      espanse.push(padre.key);
+    }
+    padre.children.push(nodo);
   }
-  return keys;
+  return { nodi: radici, espanse };
 }
 
-/** Filter tree nodes by text, keeping matching nodes + ancestors */
-function filterTree(nodes: DataNode[], lowerFilter: string): DataNode[] | null {
-  let anyMatch = false;
-  const filtered = nodes.map((n) => {
-    const titleMatch = String(n.title).toLowerCase().includes(lowerFilter);
-    const childResult = n.children ? filterTree(n.children, lowerFilter) : null;
-    if (titleMatch || childResult) {
-      anyMatch = true;
-      return { ...n, children: childResult || n.children };
+/**
+ * Le cartelle i cui figli sono gia' nell'albero, per la prop loadedKeys di rc-tree: il suo
+ * stato interno ricorda le cartelle caricate anche quando cambia l'albero mostrato, e una
+ * cartella arrivata senza figli dal filtro (o tornata nell'albero normale) si apriva vuota
+ * senza chiedere niente al server. Derivate dai dati, valgono per l'albero mostrato.
+ */
+function chiaviCaricate(nodes: DataNode[], out: React.Key[] = []): React.Key[] {
+  for (const n of nodes) {
+    if (n.children) {
+      out.push(n.key);
+      chiaviCaricate(n.children, out);
     }
-    return null;
-  }).filter(Boolean) as DataNode[];
-  return anyMatch ? filtered : null;
+  }
+  return out;
 }
+
+/**
+ * Toglie una cartella eliminata. Una madre rimasta senza figli: nell'albero normale torna
+ * foglia (SXADV-6327.B); nel filtro no, perche' li' mostrava solo i figli che portavano a
+ * una trovata, e torna da caricare a richiesta. In tutti e due i casi si richiude.
+ */
+function togliCartella(nodes: DataNode[], key: React.Key, filtro: boolean): { nodi: DataNode[]; svuotate: Set<React.Key> } {
+  const svuotate = new Set<React.Key>();
+  const togli = (ns: DataNode[]): DataNode[] =>
+    ns.filter((n) => n.key !== key).map((n) => {
+      if (!n.children) return n;
+      const children = togli(n.children);
+      if (children.length === 0 && n.children.length > 0) {
+        svuotate.add(n.key);
+        return filtro ? { ...n, children: undefined, isLeaf: false } : { ...n, children, isLeaf: true };
+      }
+      return { ...n, children };
+    });
+  return { nodi: togli(nodes), svuotate };
+}
+
+// Identita' stabili per il filtro in attesa della prima risposta.
+const NESSUNA: DataNode[] = [];
+const NESSUNA_CHIAVE: React.Key[] = [];
 
 const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
   // Context-aware modal so it inherits the ConfigProvider CSS-var theme; the
@@ -88,6 +129,18 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
   } | null>(null);
   const filterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debouncedFilter, setDebouncedFilter] = useState('');
+  // Il risultato del filtro vive a parte: tolto il filtro torna l'albero com'era, con le
+  // sue cartelle aperte e i figli gia' caricati (SXADV-6327).
+  const [filtrato, setFiltrato] = useState<{
+    testo: string;
+    nodi: DataNode[];
+    espanse: React.Key[];
+    troppi: boolean;
+  } | null>(null);
+  const testoFiltro = debouncedFilter.trim();
+  const treeRef = useRef(treeData);
+  treeRef.current = treeData;
+  const inFiltro = testoFiltro !== '';
   // Col menu compresso l'albero sta in un riquadro a comparsa (SXADV-5789.2).
   const [riquadroAperto, setRiquadroAperto] = useState(false);
 
@@ -127,17 +180,45 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
     }, 300);
   }, []);
 
-  // Filtered tree data
-  const displayData = useMemo(() => {
-    if (!debouncedFilter) return treeData;
-    return filterTree(treeData, debouncedFilter.toLowerCase()) || [];
-  }, [treeData, debouncedFilter]);
+  // Il filtro lo fa il server: una richiesta per testo stabilizzato, nessuna navigazione
+  // dell'albero. Una risposta arrivata dopo che il testo e' cambiato si scarta.
+  useEffect(() => {
+    if (!testoFiltro) {
+      setFiltrato(null);
+      return;
+    }
+    let superata = false;
+    api.cdmsCerca(testoFiltro).then(
+      (resp) => {
+        if (superata) return;
+        setFiltrato({ testo: testoFiltro, troppi: !!resp.troppi, ...alberoDaRicerca(resp.nodes ?? []) });
+      },
+      (e) => {
+        if (!superata) feedback.error(`Errore ricerca cartelle: ${e}`);
+      },
+    );
+    return () => { superata = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- feedback e' stabile (vedi sopra)
+  }, [testoFiltro]);
 
-  // Auto-expand all when filtering
-  const displayExpandedKeys = useMemo(() => {
-    if (!debouncedFilter) return expandedKeys;
-    return collectAllKeys(displayData);
-  }, [debouncedFilter, displayData, expandedKeys]);
+  const displayData = inFiltro ? (filtrato?.nodi ?? NESSUNA) : treeData;
+  const displayExpandedKeys = inFiltro ? (filtrato?.espanse ?? NESSUNA_CHIAVE) : expandedKeys;
+  const displayLoadedKeys = useMemo(() => chiaviCaricate(displayData), [displayData]);
+  const setEspanse = useCallback((keys: React.Key[]) => {
+    if (inFiltro) setFiltrato((f) => f && { ...f, espanse: keys });
+    else setExpandedKeys(keys);
+  }, [inFiltro]);
+
+  // Le modifiche ai dati (figli caricati, cartella nuova, rinominata, eliminata) valgono
+  // per tutti e due gli alberi: tolto il filtro, quello normale le mostra gia'.
+  const aggiornaAlberi = useCallback((fn: (nodes: DataNode[]) => DataNode[]) => {
+    setTreeData(fn);
+    setFiltrato((f) => f && { ...f, nodi: fn(f.nodi) });
+  }, []);
+  const togliEspanse = useCallback((via: (k: React.Key) => boolean) => {
+    setExpandedKeys((prev) => prev.filter((k) => !via(k)));
+    setFiltrato((f) => f && { ...f, espanse: f.espanse.filter((k) => !via(k)) });
+  }, []);
 
   // Lazy load children on expand
   const onLoadData = useCallback(async (node: EventDataNode<DataNode>) => {
@@ -147,7 +228,7 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
     try {
       const children = await api.cdmsGetChildren(cdmsData.cdmsId);
       const childNodes = children.map(toDataNode);
-      setTreeData((prev) =>
+      aggiornaAlberi((prev) =>
         updateTreeNode(prev, node.key, (n) => ({
           ...n,
           children: childNodes,
@@ -157,11 +238,11 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
       // Una cartella senza sottocartelle diventa foglia e perde la freccia: se
       // restasse fra le espanse avrebbe l'icona aperta e niente per richiuderla
       // (SXADV-6327.B). Si richiude da sola.
-      if (childNodes.length === 0) setExpandedKeys((prev) => prev.filter((k) => k !== node.key));
+      if (childNodes.length === 0) togliEspanse((k) => k === node.key);
     } catch (e) {
       feedback.error(`Errore espansione nodo: ${e}`);
     }
-  }, [feedback]);
+  }, [feedback, aggiornaAlberi, togliEspanse]);
 
   // Node click → open document list filtered by this folder
   const onSelect = useCallback(
@@ -203,16 +284,16 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
     try {
       const children = await api.cdmsGetChildren(cdmsId);
       const childNodes = children.map(toDataNode);
-      setTreeData((prev) =>
+      aggiornaAlberi((prev) =>
         // isLeaf segue i figli: una foglia a cui si aggiunge una cartella deve
         // riavere la freccia per richiudersi, e viceversa (SXADV-6327.B).
         updateTreeNode(prev, cdmsId, (n) => ({ ...n, children: childNodes, isLeaf: childNodes.length === 0 })),
       );
-      if (childNodes.length === 0) setExpandedKeys((prev) => prev.filter((k) => k !== cdmsId));
+      if (childNodes.length === 0) togliEspanse((k) => k === cdmsId);
     } catch {
       // ignore
     }
-  }, []);
+  }, [aggiornaAlberi, togliEspanse]);
 
   // Context menu actions
   const handleNewFolder = useCallback(
@@ -240,13 +321,16 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
             feedback.error(resp.error);
           } else {
             // Expand parent and reload children
-            setExpandedKeys((prev) => prev.includes(parentId) ? prev : [...prev, parentId]);
+            // Si apre la madre solo nell'albero mostrato: il filtro non lascia espansioni
+            // nell'albero normale.
+            if (inFiltro) setFiltrato((f) => f && (f.espanse.includes(parentId) ? f : { ...f, espanse: [...f.espanse, parentId] }));
+            else setExpandedKeys((prev) => prev.includes(parentId) ? prev : [...prev, parentId]);
             await reloadNode(parentId);
           }
         },
       });
     },
-    [reloadNode, feedback, modal],
+    [reloadNode, feedback, modal, inFiltro],
   );
 
   const handleRename = useCallback(
@@ -274,14 +358,14 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
             feedback.error(resp.error);
           } else {
             // Update title locally
-            setTreeData((prev) =>
+            aggiornaAlberi((prev) =>
               updateTreeNode(prev, node.key, (n) => ({ ...n, title: newName.trim() })),
             );
           }
         },
       });
     },
-    [feedback, modal],
+    [feedback, modal, aggiornaAlberi],
   );
 
   const handleDelete = useCallback(
@@ -300,21 +384,15 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
           if (resp.error) {
             feedback.error(resp.error);
           } else {
-            // Remove node from tree. Una cartella madre rimasta senza figli torna
-            // foglia e si richiude, come una cartella che si rivela vuota (SXADV-6327.B).
-            const svuotate: React.Key[] = [];
-            const remove = (nodes: DataNode[]): DataNode[] =>
-              nodes.filter((n) => n.key !== node.key).map((n) => {
-                if (!n.children) return n;
-                const children = remove(n.children);
-                if (children.length === 0 && n.children.length > 0) {
-                  svuotate.push(n.key);
-                  return { ...n, children, isLeaf: true };
-                }
-                return { ...n, children };
-              });
-            setTreeData((prev) => remove(prev));
-            setExpandedKeys((prev) => prev.filter((k) => k !== node.key && !svuotate.includes(k)));
+            // Ogni albero col suo calcolo: una madre svuotata nel filtro non e' vuota davvero.
+            const normale = togliCartella(treeRef.current, node.key, false);
+            setTreeData(normale.nodi);
+            setExpandedKeys((prev) => prev.filter((k) => k !== node.key && !normale.svuotate.has(k)));
+            setFiltrato((f) => {
+              if (!f) return f;
+              const r = togliCartella(f.nodi, node.key, true);
+              return { ...f, nodi: r.nodi, espanse: f.espanse.filter((k) => k !== node.key && !r.svuotate.has(k)) };
+            });
           }
         },
       });
@@ -346,13 +424,21 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
           style={{ flex: 1 }}
         />
       </div>
+      {inFiltro && filtrato?.testo === testoFiltro && (filtrato.nodi.length === 0 || filtrato.troppi) && (
+        <Typography.Text type="secondary" style={{ display: 'block', padding: '0 12px 8px', fontSize: 12 }}>
+          {filtrato.nodi.length === 0
+            ? 'Nessuna cartella trovata'
+            : 'Mostro le prime 200 cartelle trovate: restringi la ricerca'}
+        </Typography.Text>
+      )}
       <div className="cdms-tree-content">
         <Tree
           showIcon
           treeData={displayData}
           expandedKeys={displayExpandedKeys}
+          loadedKeys={displayLoadedKeys}
           selectedKeys={selectedKeys}
-          onExpand={(keys) => setExpandedKeys(keys)}
+          onExpand={setEspanse}
           onSelect={onSelect}
           onRightClick={onRightClick}
           loadData={onLoadData}

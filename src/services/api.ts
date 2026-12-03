@@ -477,6 +477,19 @@ export async function cdmsGetChildren(path: string): Promise<CdmsNode[]> {
   return resp as unknown as CdmsNode[];
 }
 
+/** Una cartella del filtro: i padri arrivano prima dei figli, trovata = il nome corrisponde. */
+export interface CdmsCercaNode extends CdmsNode {
+  parentId: string | null;
+  trovata: boolean;
+}
+
+// Il filtro dell'albero lo fa il server (SXADV-6327): le cartelle il cui nome contiene il
+// testo, coi loro padri, gia' nell'ordine dell'albero. troppi = risposta limitata alle prime.
+export async function cdmsCerca(testo: string): Promise<{ nodes: CdmsCercaNode[]; troppi: boolean }> {
+  const resp = await post(CMD2_URL, { action: 'CdmsCerca', testo, sid: CDMS_TREE_SID });
+  return resp as unknown as { nodes: CdmsCercaNode[]; troppi: boolean };
+}
+
 export async function cdmsExec(
   cmd: string,
   params: Record<string, string>
