@@ -1399,6 +1399,20 @@ tr.breakRow td {
   line-height: 16px;
 }
 
+/* Striscia sotto le colonne bloccate (SXADV-5968). Nella barra orizzontale AG Grid
+   mette, sotto le colonne bloccate, una striscia vuota con `overflow-x: scroll`: su
+   Windows con barre classiche si disegna come una barra «<   >» che non scorre niente
+   (AG Grid scorre solo `.ag-body-horizontal-scroll-viewport`). AG Grid la spegne solo
+   nell'angolo (`.ag-scroller-corner`). Larghezza e altezza le fissa AG Grid in JS,
+   quindi la striscia resta com'e' (tiene allineate le colonne bloccate), senza barra
+   propria. Specificita' piu' alta della
+   regola di AG Grid, che la Theming API inietta a runtime: l'ordine dei fogli non
+   decide. La barra vera (`.ag-body-horizontal-scroll-viewport`) non si tocca. */
+.ag-body-horizontal-scroll .ag-horizontal-left-spacer,
+.ag-body-horizontal-scroll .ag-horizontal-right-spacer {
+  overflow-x: hidden;
+}
+
 /* AG Grid sizing */
 .ag-theme-alpine {
   /* 22px is AG Grid's floor for normal rows, not a preference — see
