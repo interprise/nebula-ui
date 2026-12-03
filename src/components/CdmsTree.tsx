@@ -154,6 +154,10 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
           isLeaf: childNodes.length === 0,
         })),
       );
+      // Una cartella senza sottocartelle diventa foglia e perde la freccia: se
+      // restasse fra le espanse avrebbe l'icona aperta e niente per richiuderla
+      // (SXADV-6327.B). Si richiude da sola.
+      if (childNodes.length === 0) setExpandedKeys((prev) => prev.filter((k) => k !== node.key));
     } catch (e) {
       feedback.error(`Errore espansione nodo: ${e}`);
     }
@@ -200,8 +204,11 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
       const children = await api.cdmsGetChildren(cdmsId);
       const childNodes = children.map(toDataNode);
       setTreeData((prev) =>
-        updateTreeNode(prev, cdmsId, (n) => ({ ...n, children: childNodes })),
+        // isLeaf segue i figli: una foglia a cui si aggiunge una cartella deve
+        // riavere la freccia per richiudersi, e viceversa (SXADV-6327.B).
+        updateTreeNode(prev, cdmsId, (n) => ({ ...n, children: childNodes, isLeaf: childNodes.length === 0 })),
       );
+      if (childNodes.length === 0) setExpandedKeys((prev) => prev.filter((k) => k !== cdmsId));
     } catch {
       // ignore
     }
@@ -293,14 +300,21 @@ const CdmsTree: React.FC<CdmsTreeProps> = ({ collapsed, onFolderClick }) => {
           if (resp.error) {
             feedback.error(resp.error);
           } else {
-            // Remove node from tree
-            setTreeData((prev) => {
-              const remove = (nodes: DataNode[]): DataNode[] =>
-                nodes.filter((n) => n.key !== node.key).map((n) =>
-                  n.children ? { ...n, children: remove(n.children) } : n,
-                );
-              return remove(prev);
-            });
+            // Remove node from tree. Una cartella madre rimasta senza figli torna
+            // foglia e si richiude, come una cartella che si rivela vuota (SXADV-6327.B).
+            const svuotate: React.Key[] = [];
+            const remove = (nodes: DataNode[]): DataNode[] =>
+              nodes.filter((n) => n.key !== node.key).map((n) => {
+                if (!n.children) return n;
+                const children = remove(n.children);
+                if (children.length === 0 && n.children.length > 0) {
+                  svuotate.push(n.key);
+                  return { ...n, children, isLeaf: true };
+                }
+                return { ...n, children };
+              });
+            setTreeData((prev) => remove(prev));
+            setExpandedKeys((prev) => prev.filter((k) => k !== node.key && !svuotate.includes(k)));
           }
         },
       });

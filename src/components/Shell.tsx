@@ -88,7 +88,7 @@ import { releasedEditRow } from './editRowLifetime';
 import { cancelsUpload, clearPendingUpload, flushPendingUpload, hasPendingUpload } from '../services/pendingUpload';
 import { markPanelField, scopePanelValues, type PanelFieldRows } from './panelFieldScope';
 import { rowFlushNeeded, endsRowScope as endsRowScopeAction } from './rowFlush';
-import { APERTURA_FUNZIONE, dimenticaSidDocumentale, isSchedaDocumentale, prendiSidOrfani, ricordaSidDocumentale, schedaChiudibile, schedeDiArea, sidDiArea, type CdmsFunzione, type FunzioneApribile, type SidebarMode } from './cdmsTabs';
+import { APERTURA_FUNZIONE, dimenticaSidDocumentale, schedeContateDalLimite, schedaDocumentaleVuota, isSchedaDocumentale, prendiSidOrfani, ricordaSidDocumentale, schedaChiudibile, schedeDiArea, sidDiArea, type CdmsFunzione, type FunzioneApribile, type SidebarMode } from './cdmsTabs';
 
 const { Header, Content } = Layout;
 
@@ -658,7 +658,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   }, [getWorkTab, updateTabState, setActiveTab, feedback]);
   const schedaInUso = (t: TabState) => !!(t.ui || t.menuId || t.functionAction || t.restorePending);
   const puoAggiungereScheda = useCallback((): boolean => {
-    // Come atSessionLimit: le schede del documentale non contano (SXADV-5789).
+    // Come atSessionLimit nel gestionale: le schede del documentale non contano (SXADV-5789).
     if (sessionLimit <= 0 || schedeDiArea(tabsRef.current, 'menu').length < sessionLimit) return true;
     feedback.warning(`Non si possono tenere aperte piu' di ${sessionLimit} sessioni: chiuderne una per aprirne un'altra.`);
     return false;
@@ -1941,8 +1941,11 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
     setActiveTab(searchTab.key);
   }, [addTab, updateTabState, openCdmsViewInTab, setActiveTab]);
 
-  // CDMS: una cartella dell'albero apre la lista filtrata in un'unica scheda, che le
-  // cartelle successive riusano (`listaNodo` del legacy).
+  // CDMS: una cartella dell'albero apre la lista filtrata in una scheda di cartella
+  // (`listaNodo` del legacy), che le cartelle successive riusano. Da SXADV-6327 le
+  // schede di cartella possono essere piu' d'una, per confrontare due cartelle: la
+  // cartella va nella scheda attiva se e' di cartella o vuota (appena aperta col «+»),
+  // altrimenti in una scheda di cartella libera, poi in una vuota, o in una nuova.
   const handleCdmsFolderClick = useCallback(
     (cdmsId: string, folderName: string) => {
       // Extract UUID from cdmsId (part after last |)
@@ -1950,10 +1953,16 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       // La scheda porta il nome della cartella; lista, dettaglio e link di ritorno sono
       // di "Gestione Documentale", come nel legacy (SXADV-5815.9).
       const opts = { viewName: 'cdmsRisorseList', title: folderName, titoloVista: 'Gestione Documentale', orderBy: 'nickname', filter: `exists(nodi[idNodoClass = '${uuid}'])` };
-      const aperta = tabsRef.current.find((t) => t.cdmsFunzione === 'listaNodo');
+      const attiva = tabsRef.current.find((t) => t.key === activeTabRef.current);
+      const cartella = (t: TabState) => isSchedaDocumentale(t) && t.cdmsFunzione === 'listaNodo';
+      const aperta = attiva && (cartella(attiva) || schedaDocumentaleVuota(attiva))
+        ? attiva
+        : tabsRef.current.find((t) => cartella(t) && !t.loading)
+          ?? tabsRef.current.find((t) => cartella(t))
+          ?? tabsRef.current.find((t) => schedaDocumentaleVuota(t));
       if (aperta?.loading) return;
       const tab = aperta ?? addTab(folderName, 'cdms');
-      if (!aperta) updateTabState(tab.key, { cdmsFunzione: 'listaNodo' });
+      if (tab.cdmsFunzione !== 'listaNodo') updateTabState(tab.key, { cdmsFunzione: 'listaNodo' });
       setActiveTab(tab.key);
       void openCdmsViewInTab(tab, opts);
     },
@@ -2192,9 +2201,10 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   // manda). Il legacy disabilitava il "+" della barra schede quando il conto
   // era pieno (ui.js checkSessionLimit): qui il bottone si spegne allo stesso
   // modo e il clic, che antd lascia comunque passare, si ferma con un avviso.
-  // Le schede del documentale non contano: la coppia si apre da sola e nel legacy
-  // stavano tutte in una Session (D0).
-  const atSessionLimit = sessionLimit > 0 && schedeDiArea(tabs, 'menu').length >= sessionLimit;
+  // Ogni area ha il suo conto, con lo stesso tetto: il gestionale conta le sue
+  // schede, il documentale (che ha il suo «+» dal SXADV-6327) solo le schede di
+  // cartella e quelle vuote; le sue funzioni no (schedeContateDalLimite).
+  const atSessionLimit = sessionLimit > 0 && schedeContateDalLimite(tabs, sidebarMode).length >= sessionLimit;
   const schedeVisibili = schedeDiArea(tabs, sidebarMode);
 
   const handleTabChange = (key: string) => {
@@ -2231,7 +2241,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
         feedback.warning(`Non si possono tenere aperte piu' di ${sessionLimit} sessioni: chiuderne una per aprirne un'altra.`);
         return;
       }
-      addTab();
+      addTab(undefined, sidebarMode);
     } else if (action === 'remove') {
       const key = typeof targetKey === 'string' ? targetKey : '';
       const closed = tabsRef.current.find((t) => t.key === key);
@@ -2756,7 +2766,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
 
   // Nuova sessione anche qui, subito dopo Esci, come nel legacy (SXADV-5786):
   // e' il «+» della barra schede, con lo stesso gestore (limite di sessioni
-  // compreso). Solo nel gestionale: nel documentale il «+» non c'e'.
+  // compreso). Anche nel documentale, che dal SXADV-6327 ha il suo «+».
   const newSessionButton: AppBarButton = {
     key: 'newSession',
     icon: <PlusSquareOutlined />,
@@ -2805,7 +2815,9 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   // not offered: that wiki is obsolete and no longer exists, the documentation
   // now lives in the database as per-field help (SXADV-5818.2).
   const cdmsBarButtons: AppBarButton[] = [
-    ...commonBarButtons,
+    esciButton,
+    newSessionButton,
+    ...dopoEsciButtons,
     cdmsToggleButton,
     { key: 'cdmsProfili', icon: <TeamOutlined />, tooltip: 'Gestione Profili', onClick: () => openCdmsFunzione('profili'), visible: !!loginInfo.cdmsAdmin },
     { key: 'cdmsUtenti', icon: <IdcardOutlined />, tooltip: 'Gestione Utenti', onClick: () => openCdmsFunzione('utenti'), visible: !!loginInfo.cdmsAdmin },
@@ -3200,7 +3212,6 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
             activeKey={activeTab}
             onChange={handleTabChange}
             onEdit={handleTabEdit}
-            hideAdd={sidebarMode === 'cdms'}
             addIcon={
               <Tooltip title={atSessionLimit ? `Limite di ${sessionLimit} sessioni raggiunto` : 'Nuova sessione'}>
                 <PlusOutlined />

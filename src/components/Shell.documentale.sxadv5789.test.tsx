@@ -381,13 +381,14 @@ describe('SXADV-5789: il pulsante della barra verticale', () => {
 describe('SXADV-5789: entrare nel documentale', () => {
   beforeEach(gestionaleConDueSchede);
 
-  it('1. la barra mostra solo Ricerca e Documenti recenti, Ricerca attiva, non chiudibili, senza +', async () => {
+  it('1. la barra mostra solo Ricerca e Documenti recenti, Ricerca attiva, non chiudibili, col + (SXADV-6327)', async () => {
     await entra();
     expect(etichette()).toEqual(['Ricerca', 'Documenti recenti']);
     expect(attiva()).toBe('Ricerca');
     expect(voce('Ricerca')!.closable).toBe(false);
     expect(voce('Documenti recenti')!.closable).toBe(false);
-    expect(barra().hideAdd).toBe(true);
+    // Dal SXADV-6327 il documentale ha il suo «+», per aprire una seconda cartella.
+    expect(barra().hideAdd).toBeFalsy();
   });
 
   it("2. partono le due viste su sid 'D' distinti; il gestionale non riceve nulla", async () => {

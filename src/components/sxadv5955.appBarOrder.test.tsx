@@ -119,6 +119,7 @@ describe('SXADV-5955: ordine della app bar', () => {
     mode.startInCdms = true;
     expect((await appBarTooltips(fullLogin)).map(short)).toEqual([
       'Esci',
+      'Nuova sessione', // SXADV-6327
       'Cambio Password',
       'Schermo intero',
       'Gestionale',

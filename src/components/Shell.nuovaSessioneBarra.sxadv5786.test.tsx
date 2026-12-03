@@ -580,11 +580,12 @@ describe('SXADV-5786 «Nuova sessione» nella barra verticale: limite di session
 });
 
 describe('SXADV-5786 «Nuova sessione» nella barra verticale: dove non c\'e\'', () => {
-  it('nel Documentale la barra non ha il pulsante «Nuova sessione»', async () => {
+  // Dal SXADV-6327 il Documentale ha il suo «Nuova sessione», sempre dopo «Esci».
+  it('nel Documentale la barra ha il pulsante «Nuova sessione» subito dopo «Esci» (SXADV-6327)', async () => {
     await cliccaInterruttore('Documentale');
     expect(appBar(), 'la barra c\'e\' anche nel Documentale').toBeDefined();
-    expect(nuovaSessioneBarra()).toBeUndefined();
-    expect(nomiBarra()).not.toContain(NUOVA);
+    const nomi = nomiBarra();
+    expect(nomi[nomi.indexOf('Esci') + 1]).toBe(NUOVA);
   });
 
   it('tornati al gestionale dal Documentale il pulsante ricompare dopo «Esci»', async () => {

@@ -21,6 +21,20 @@ export const isSchedaDocumentale = (t: Pick<SchedaArea, 'sid'>): boolean => t.si
 export const schedeDiArea = <T extends Pick<SchedaArea, 'sid'>>(tabs: T[], area: SidebarMode): T[] =>
   tabs.filter((t) => isSchedaDocumentale(t) === (area === 'cdms'));
 
+// Il limite di sessioni (SXADV-6327): nel gestionale contano tutte le sue schede, nel
+// documentale quelle che il «+» moltiplica, cioe' le schede di cartella e quelle vuote.
+// Le funzioni (Ricerca, Recenti, Cestino, Profili, ...) hanno una scheda sola ciascuna
+// e non contano, come prima del «+».
+export const schedeContateDalLimite = <T extends SchedaArea>(tabs: T[], area: SidebarMode): T[] =>
+  area === 'menu'
+    ? schedeDiArea(tabs, 'menu')
+    : schedeDiArea(tabs, 'cdms').filter((t) => !t.cdmsFunzione || t.cdmsFunzione === 'listaNodo');
+
+// Una scheda del documentale appena aperta col «+» (SXADV-6327): nessuna funzione,
+// niente caricato. Ospita la prima cartella scelta.
+export const schedaDocumentaleVuota = (t: SchedaArea & { ui?: unknown; loading?: boolean }): boolean =>
+  isSchedaDocumentale(t) && !t.cdmsFunzione && !t.ui && !t.loading;
+
 // «Ricerca» e «Documenti recenti» non si chiudono, come nel legacy (closable: false).
 export const schedaChiudibile = (t: SchedaArea, visibili: number): boolean =>
   visibili > 1 && t.cdmsFunzione !== 'ricerca' && t.cdmsFunzione !== 'recenti';
