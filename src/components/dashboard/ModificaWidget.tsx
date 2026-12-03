@@ -87,6 +87,11 @@ interface Bozza {
   /** SXADV-6114: l'ordine dei gruppi; desc + valore = quello di sempre. */
   verso: Verso;
   ordinaPer: OrdinaPer;
+  /**
+   * SXADV-6042: il secondo criterio, a parita' di valore: la colonna di raggruppamento in
+   * questo verso. Crescente = quello di sempre. Conta solo ordinando sul valore.
+   */
+  pariVerso: Verso;
   conFiltro: boolean;
   op: string;
   valore: number | null;
@@ -205,6 +210,12 @@ const daWidget = (w: WidgetDaModificare): Bozza => {
     col: t.col || null,
     verso: t.ordina?.verso === 'asc' ? 'asc' : 'desc',
     ordinaPer: t.ordina?.per === 'gruppo' ? 'gruppo' : 'valore',
+    pariVerso:
+      Array.isArray(t.ordina?.poi) &&
+      t.ordina.poi[0]?.per === 'gruppo' &&
+      t.ordina.poi[0]?.verso === 'desc'
+        ? 'desc'
+        : 'asc',
     conFiltro: !!having,
     op: (having && having.op) || '>',
     valore: Number.isFinite(val) ? val : 0,
@@ -240,8 +251,16 @@ const trasformazioneDa = (b: Bozza): Trasformazione | null => {
   if (b.agg !== 'count' && b.col) t.col = b.col;
   // SXADV-6114: solo se non e' l'ordine di sempre, cosi' il widget che non lo cambia
   // resta con la trasformazione di prima.
-  if (b.gruppo && (b.verso !== 'desc' || b.ordinaPer !== 'valore'))
-    t.ordina = { verso: b.verso, per: b.ordinaPer };
+  // SXADV-6042: il secondo criterio («A parità») solo se non e' quello di sempre
+  // (crescente) e solo ordinando sul valore: sulla colonna di raggruppamento non ci sono
+  // pareggi.
+  const pariDesc = b.ordinaPer === 'valore' && b.pariVerso === 'desc';
+  if (b.gruppo && (b.verso !== 'desc' || b.ordinaPer !== 'valore' || pariDesc))
+    t.ordina = {
+      verso: b.verso,
+      per: b.ordinaPer,
+      ...(pariDesc ? { poi: [{ per: 'gruppo' as const, verso: 'desc' as const }] } : {}),
+    };
   // Con la casella spuntata e il valore cancellato il filtro NON sparisce in silenzio:
   // va al server senza valore, e l'anteprima e il salvataggio dicono che manca.
   if (b.gruppo && b.conFiltro)
@@ -798,6 +817,26 @@ const ModificaWidget: React.FC<Props> = ({
                       options={opzioniOrdina}
                       style={{ width: '55%' }}
                       aria-label="Colonna di ordinamento"
+                    />
+                  </Space.Compact>
+                </Form.Item>
+              ) : null}
+              {bozza.gruppo && bozza.ordinaPer === 'valore' ? (
+                <Form.Item label="A parità">
+                  <Space.Compact style={{ width: '100%' }}>
+                    <Select
+                      value={bozza.pariVerso}
+                      onChange={(v: Verso) => cambia({ pariVerso: v })}
+                      options={VERSI}
+                      style={{ width: '45%' }}
+                      aria-label="Verso a parità"
+                    />
+                    <Select
+                      value="gruppo"
+                      disabled
+                      options={opzioniOrdina.filter((o) => o.value === 'gruppo')}
+                      style={{ width: '55%' }}
+                      aria-label="Colonna a parità"
                     />
                   </Space.Compact>
                 </Form.Item>

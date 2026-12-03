@@ -309,7 +309,9 @@ describe('SXADV-6114 O5 · quando la voce «Ordina» c\'e\'', () => {
     const i = v.indexOf('Ordina');
     expect(i, 'la voce «Ordina»').toBeGreaterThan(-1);
     expect(v[i - 1]).toBe('Calcola');
-    expect(v[i + 1]).toBe('Tieni solo i gruppi con');
+    // SXADV-6042 (secondo criterio): ordinando sul calcolo fra le due c'e' «A parità».
+    expect(v[i + 1]).toBe('A parità');
+    expect(v[i + 2]).toBe('Tieni solo i gruppi con');
   });
 
   it('senza raggruppamento non c\'e\'', async () => {

@@ -54,9 +54,15 @@ export interface Trasformazione {
   periodo?: Periodo;
   /**
    * SXADV-6114: l'ordine dei gruppi. Assente = decrescente sul valore calcolato, come i
-   * widget salvati prima; si scrive solo quando la scelta e' un'altra.
+   * widget salvati prima; si scrive solo quando la scelta e' un'altra. SXADV-6042: `poi` =
+   * il secondo criterio, a parita' di valore: la colonna di raggruppamento nel suo verso;
+   * assente = crescente. Il server accetta solo `per: 'gruppo'`.
    */
-  ordina?: { verso?: Verso; per?: OrdinaPer } | null;
+  ordina?: {
+    verso?: Verso;
+    per?: OrdinaPer;
+    poi?: { per: 'gruppo'; verso?: Verso | null }[] | null;
+  } | null;
 }
 
 export type Verso = 'desc' | 'asc';
