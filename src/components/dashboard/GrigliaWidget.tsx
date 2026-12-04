@@ -113,10 +113,13 @@ const GrigliaWidget: React.FC<Props> = ({ widget, articoli, extra, onSalva }) =>
 
   return (
     <div className="dash-home">
-      <div className="dash-barra dash-griglia-barra">
+      {/* «dash-comandi», non «dash-barra»: quel nome e' delle barre dei grafici
+          (RisultatoWidget), la cui regola a griglia finiva anche qui (SXADV-6289). */}
+      <div className="dash-comandi dash-griglia-barra">
         {bozza ? (
-          <>
-            <Typography.Text type="secondary" className="dash-barra-aiuto">
+          // Il riquadro dice che la dashboard e' in modifica (SXADV-6289.2).
+          <div className="dash-disponi-riquadro" role="group" aria-label="Modifica della disposizione">
+            <Typography.Text type="secondary" className="dash-comandi-aiuto">
               Trascina un widget dall&apos;intestazione, ridimensionalo dall&apos;angolo in basso a
               destra (da tastiera: frecce e Maiusc + frecce).
             </Typography.Text>
@@ -128,7 +131,7 @@ const GrigliaWidget: React.FC<Props> = ({ widget, articoli, extra, onSalva }) =>
                 Annulla
               </Button>
             </Space>
-          </>
+          </div>
         ) : (
           <Space>
             {extra}

@@ -533,8 +533,8 @@ describe('SXADV-5999.3 R1: un altro ingresso di primo livello toglie il ricordo'
     expect(nome(c!)).not.toContain('Fatture da incassare');
     // SXADV-6276: con la scheda di lavoro in uso il record va in una scheda nuova, che
     // ricorda il suo widget; quella di prima tiene il proprio.
-    expect(scheda('tab_2').daWidget).toEqual({ idWidget: 9, titolo: 'Ordini aperti' });
-    expect(scheda().daWidget).toEqual({ idWidget: 7, titolo: 'Fatture da incassare' });
+    expect(scheda('tab_2').daWidget).toEqual({ idWidget: 9, titolo: 'Ordini aperti', chiave: 'K1' });
+    expect(scheda().daWidget).toMatchObject({ idWidget: 7, titolo: 'Fatture da incassare' });
   });
 
   it('dopo un ingresso da widget, uno dal menu dalla Home toglie il ricordo', async () => {
@@ -568,7 +568,7 @@ describe('SXADV-5999.3 R1: ingresso di menu annullato -> la scheda resta col suo
     conferma!.handlers.onCancel?.();
     await settle();
     expect(scheda().label).toBe(prima);
-    expect(scheda().daWidget).toEqual({ idWidget: 7, titolo: 'Fatture da incassare' });
+    expect(scheda().daWidget).toMatchObject({ idWidget: 7, titolo: 'Fatture da incassare' });
     const c = collegamento();
     expect(c, 'il collegamento c\'e\' ancora').toBeDefined();
     expect(nome(c!)).toContain('Fatture da incassare');

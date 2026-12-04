@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HTML_POLICY, looksLikeServerHtml, serverHtml, serverText } from '../../services/serverHtml';
 import {
   colonneAzione,
@@ -88,6 +88,11 @@ interface Props {
   rigaApribile: (r: RigaTabella) => boolean;
   onApri: (r: RigaTabella) => void;
   onVista: (vista: VistaTabella) => void;
+  /**
+   * SXADV-6289.4b: la chiave (r.k) della riga da cui si e' aperto il record, tornati con
+   * «Torna al widget»: resta evidenziata come la riga scelta di una lista.
+   */
+  rigaScelta?: string | null;
 }
 
 const FRECCIA = { asc: '▲', desc: '▼' } as const;
@@ -103,6 +108,7 @@ export default function TabellaWidget({
   rigaApribile,
   onApri,
   onVista,
+  rigaScelta,
 }: Props) {
   const n = colonne.length;
   const scelte = !schemaCambiato && n > 0;
@@ -119,6 +125,25 @@ export default function TabellaWidget({
   /** La larghezza dal vivo mentre si tira la maniglia. */
   const [inCorso, setInCorso] = useState<{ colonna: number; px: number } | null>(null);
   const tirata = useRef<{ colonna: number; x: number; px: number } | null>(null);
+  const corpo = useRef<HTMLTableSectionElement | null>(null);
+  // La riga scelta si porta in vista DENTRO la tabella, che scorre da se': un
+  // scrollIntoView muoverebbe anche la pagina, che il ritorno ha gia' centrato sul
+  // widget. Sotto l'intestazione, che e' sticky.
+  // Una volta per chiave: se la riga non c'e' ancora (righe arrivate dopo) si riprova
+  // al cambio delle righe, ma trovata non si rincorre piu' chi scorre da se'.
+  const portataInVista = useRef<string | null>(null);
+  useEffect(() => {
+    if (!rigaScelta || !corpo.current || portataInVista.current === rigaScelta) return;
+    const tr = [...corpo.current.rows].find((e) => e.dataset.k === rigaScelta);
+    const box = corpo.current.closest('.dash-widget-tabella');
+    if (!tr || !(box instanceof HTMLElement)) return;
+    portataInVista.current = rigaScelta;
+    const testa = corpo.current.parentElement?.querySelector('thead')?.offsetHeight ?? 0;
+    const sopra = tr.offsetTop - testa;
+    const sotto = tr.offsetTop + tr.offsetHeight - box.clientHeight;
+    if (box.scrollTop > sopra) box.scrollTop = sopra;
+    else if (box.scrollTop < sotto) box.scrollTop = sotto;
+  }, [rigaScelta, righe]);
   /**
    * La maniglia e' stata presa: il dragstart arriva sull'intestazione (e' lei la
    * trascinabile), non sulla maniglia, quindi e' l'intestazione a doverlo rifiutare.
@@ -285,16 +310,19 @@ export default function TabellaWidget({
           })}
         </tr>
       </thead>
-      <tbody>
+      <tbody ref={corpo}>
         {righe.map((r, ir) => {
           const apribile = rigaApribile(r);
-          const classiRiga = [r.n ? 'riga-nuova' : '', apribile ? 'riga-apribile' : '']
+          const scelta = !!rigaScelta && r.k === rigaScelta;
+          const classiRiga = [r.n ? 'riga-nuova' : '', apribile ? 'riga-apribile' : '', scelta ? 'riga-scelta' : '']
             .filter(Boolean)
             .join(' ');
           return (
             <tr
               key={r.k || ir}
+              data-k={r.k}
               className={classiRiga || undefined}
+              aria-current={scelta || undefined}
               {...(apribile ? { title: 'Apri il dettaglio', onClick: () => onApri(r) } : {})}
             >
               {colonnaAzienda ? <td className="dash-cella-azienda">{r.az || ''}</td> : null}

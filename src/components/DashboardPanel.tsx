@@ -301,6 +301,11 @@ interface Props {
    * widget si porta in vista e si evidenzia per un momento. Una volta per valore.
    */
   mostraWidget?: number | null;
+  /**
+   * Con mostraWidget: la chiave della riga da cui si era aperto il record. Resta
+   * evidenziata, come la riga scelta di una lista (SXADV-6289.4b).
+   */
+  rigaWidget?: string | null;
 }
 
 /**
@@ -490,7 +495,7 @@ const ogni = (min?: number) => {
  * criterio del pezzo. Quello che si vede — intestazioni, testi delle celle, conteggio —
  * e' quello che il server ha gia' calcolato quando il widget e' stato aggiunto.
  */
-const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, puoAprire, puoNavigare, mostraWidget }) => {
+const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, puoAprire, puoNavigare, mostraWidget, rigaWidget }) => {
   const feedback = useFeedback();
 
   /**
@@ -542,6 +547,7 @@ const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, 
           // La guardia resta chiusa solo se l'apertura e' partita davvero.
           aperto = onApriDettaglio(w.titolo || 'Dettaglio', resp.viewName, chiave, w.idWidget);
           if (!aperto) return;
+          setRigaScelta({ idWidget: w.idWidget, k: chiave });
           window.setTimeout(() => { apertura.current = false; }, 20000);
           return;
         }
@@ -594,6 +600,13 @@ const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, 
    * portato in vista, perche' un ricaricamento della dashboard non lo rifaccia.
    */
   const [inRitorno, setInRitorno] = useState<number | null>(null);
+  /**
+   * La riga scelta, per widget (SXADV-6289.4b): quella del ritorno, poi quella su cui si
+   * clicca. Non si spegne a tempo: dura quanto la dashboard a schermo, come nelle liste.
+   */
+  const [rigaScelta, setRigaScelta] = useState<{ idWidget: number; k: string } | null>(
+    mostraWidget != null && rigaWidget ? { idWidget: mostraWidget, k: rigaWidget } : null,
+  );
   const ritornoFatto = useRef<number | null>(null);
   useEffect(() => {
     if (mostraWidget == null || ritornoFatto.current === mostraWidget) return;
@@ -1216,7 +1229,7 @@ const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, 
   if (!widget || widget.length === 0)
     return (
       <>
-      <div className="dash-barra">{apriCatalogo}</div>
+      <div className="dash-comandi">{apriCatalogo}</div>
       {pannelloCatalogo}
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -1357,17 +1370,19 @@ const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, 
                   />
                 </Tooltip>
               ) : null}
-              {/* Niente suggerimento su questo tasto: con la vecchia finestrella di
-                  conferma antd la apriva proprio li' sopra e il clic finiva sul
-                  suggerimento (prova indipendente, 21/09). Il nome del comando lo dice
-                  gia' aria-label. */}
-              <Button
-                type="text"
-                size="small"
-                icon={<CloseOutlined />}
-                aria-label={`Togli ${w.titolo || 'widget'} dalla dashboard`}
-                onClick={() => chiediRimozione(w)}
-              />
+              {/* «Cancella» come gli altri tasti (SXADV-6289.3). Il suggerimento era stato
+                  tolto quando la conferma era una finestrella antd aperta proprio li'
+                  sopra (il clic finiva sul suggerimento, 21/09); dalla 6100.2 la conferma
+                  e' la finestra standard, al centro. */}
+              <Tooltip title="Cancella">
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<CloseOutlined />}
+                  aria-label={`Togli ${w.titolo || 'widget'} dalla dashboard`}
+                  onClick={() => chiediRimozione(w)}
+                />
+              </Tooltip>
             </Space>
           </header>
 
@@ -1543,6 +1558,7 @@ const DashboardPanel: React.FC<Props> = ({ ricarica, onApriDettaglio, onNaviga, 
                   if (r.k) void apriRecord(w, r.k);
                 }}
                 onVista={(v) => void salvaVista(w, v)}
+                rigaScelta={rigaScelta?.idWidget === w.idWidget ? rigaScelta.k : null}
               />
               {foto.colonneInArrivo ? (
                 <Typography.Text type="secondary" className="dash-ordinate-su-parte">

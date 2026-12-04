@@ -380,6 +380,8 @@ const HOME_SCROLL_MAX_MS = 8000;
 interface DaWidget {
   idWidget: number;
   titolo: string;
+  /** La riga del widget da cui si e' aperto il record, da evidenziare al ritorno (SXADV-6289.4b). */
+  chiave?: string;
 }
 
 type IngressoDallaHome =
@@ -453,10 +455,13 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   // altro cambio di scheda lo disarma — casetta, scheda «Home» della barra, cambio
   // azienda — cosi' il ritorno non si ripete da solo.
   const [mostraWidget, setMostraWidget] = useState<number | null>(null);
+  // SXADV-6289.4b: con mostraWidget, la riga da cui si era aperto il record.
+  const [rigaWidget, setRigaWidget] = useState<string | null>(null);
   const homeScrollRef = useRef(0);
   const homeRipristinoRef = useRef(false);
   const setActiveTab = useCallback((key: string) => {
     setMostraWidget(null);
+    setRigaWidget(null);
     const leaving = activeTabRef.current;
     const root = tabContentRef.current;
     const ui = tabsRef.current.find((t) => t.key === leaving)?.ui;
@@ -631,9 +636,10 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
     return false;
   }, [getWorkTab, feedback, setActiveTab]);
   // Dopo setActiveTab, che disarma: i due aggiornamenti vanno nello stesso disegno.
-  const tornaAlWidget = useCallback((idWidget: number) => {
+  const tornaAlWidget = useCallback((idWidget: number, chiave?: string) => {
     setActiveTab(HOME_KEY);
     setMostraWidget(idWidget);
+    setRigaWidget(chiave ?? null);
   }, [setActiveTab]);
   // Dove si rientra passando da un'area all'altra (SXADV-5789.4). Il gestionale
   // puo' essere sulla Home, il documentale no.
@@ -2045,7 +2051,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       entraDallaHome({
         tipo: 'funzione', label: titolo, action: 'ViewByKey',
         params: { viewName, DOKey: chiave },
-        daWidget: idWidget !== undefined ? { idWidget, titolo } : undefined,
+        daWidget: idWidget !== undefined ? { idWidget, titolo, chiave } : undefined,
       }, true),
     [entraDallaHome],
   );
@@ -3247,6 +3253,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
                 puoAprire={schedaDiLavoroLibera}
                 puoNavigare={puoNavigare}
                 mostraWidget={mostraWidget}
+                rigaWidget={rigaWidget}
               />
               {loginInfo.copyright && copyrightFits && (
                 <div className="view-copyright">&copy; {loginInfo.copyright}</div>
@@ -3282,11 +3289,11 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
                             style={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', color: '#1677ff', cursor: 'pointer', fontWeight: 600, padding: 'var(--app-chrome-band-pad-y) 12px var(--app-chrome-band-pad-y) 0', borderRight: parsedBreadcrumbs.length > 0 ? '1px solid var(--app-border)' : undefined }}
                             role="button"
                             tabIndex={0}
-                            onClick={() => tornaAlWidget(currentTab.daWidget!.idWidget)}
+                            onClick={() => tornaAlWidget(currentTab.daWidget!.idWidget, currentTab.daWidget!.chiave)}
                             onKeyDown={(e) => {
                               if (e.key !== 'Enter' && e.key !== ' ') return;
                               e.preventDefault();
-                              tornaAlWidget(currentTab.daWidget!.idWidget);
+                              tornaAlWidget(currentTab.daWidget!.idWidget, currentTab.daWidget!.chiave);
                             }}
                           >« Torna al widget «{currentTab.daWidget.titolo}»</a>
                         )}

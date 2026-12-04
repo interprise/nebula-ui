@@ -2066,18 +2066,36 @@ body[style*="cursor: wait"] * {
 .dash-widgets {
   min-width: 0;
 }
-.dash-barra {
+/* La barra dei comandi sopra i widget. Si chiamava `dash-barra` come le barre dei
+   grafici (piu' sotto), la cui griglia a tre colonne le finiva addosso: i pulsanti
+   stavano nel primo 38% e il testo della disposizione andava a capo (SXADV-6289).
+   I pulsanti restano a sinistra, dove li si e' sempre visti. */
+.dash-comandi {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   margin-bottom: 8px;
 }
-.dash-barra-aiuto {
+.dash-comandi-aiuto {
   flex: 1;
   min-width: 0;
   font-size: 12px;
+}
+/* SXADV-6289.2: in modalita' Disposizione aiuto e Salva/Annulla stanno in un riquadro
+   azzurro, che dice che la dashboard e' in modifica. */
+.dash-disponi-riquadro {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--ant-color-primary-border, #91caff);
+  border-radius: 6px;
+  background: var(--ant-color-primary-bg, #e6f4ff);
 }
 .dash-griglia {
   min-width: 0;
@@ -2290,8 +2308,15 @@ body[style*="cursor: wait"] * {
 .dash-widget-tabella tr.riga-apribile {
   cursor: pointer;
 }
-.dash-widget-tabella tr.riga-apribile:not(.riga-nuova):hover td {
-  background: var(--app-surface-muted);
+.dash-widget-tabella tr.riga-apribile:not(.riga-nuova):hover td:not(.cella-cambiata) {
+  background: var(--app-row-hover);
+}
+/* SXADV-6289.4b: la riga da cui si e' aperto il record resta evidenziata tornando con
+   «Torna al widget», come la riga scelta di una lista. Vince sulla striscia (che e'
+   in :where) ma non sulla riga nuova ne' sulla cella cambiata: sono informazioni da
+   non coprire. */
+.dash-widget-tabella tr.riga-scelta:not(.riga-nuova) td:not(.cella-cambiata) {
+  background: var(--app-row-hover);
 }
 .dash-widget-tabella .riga-apri:focus-visible {
   outline: 2px solid var(--ant-color-primary, #1677ff);
@@ -2367,7 +2392,8 @@ body[style*="cursor: wait"] * {
   position: sticky;
   top: var(--home-testata-h, 0px);
   z-index: 20;
-  padding-bottom: 8px;
+  /* SXADV-6289.1: un rigo di spazio fra i comandi e i widget. */
+  padding-bottom: 16px;
   margin-bottom: 0;
   background: var(--ant-color-bg-container, #fff);
 }
@@ -2669,4 +2695,5 @@ body[style*="cursor: wait"] * {
 }
 
 /* SXADV-6121: la cella cambiata a cui si scorre non finisce sotto testata e barra fisse. */
-.dash-griglia td { scroll-margin-top: calc(var(--home-testata-h, 0px) + 40px); }
+/* + barra dei comandi sticky (~24px + 16px di spazio, SXADV-6289.1) e un margine. */
+.dash-griglia td { scroll-margin-top: calc(var(--home-testata-h, 0px) + 56px); }

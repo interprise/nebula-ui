@@ -23,6 +23,8 @@ interface HomePanelProps {
    * avvisi nuovi, e porta in vista questo widget. null/assente = apertura normale.
    */
   mostraWidget?: number | null;
+  /** Con mostraWidget: la chiave della riga da cui si era aperto il record (SXADV-6289.4b). */
+  rigaWidget?: string | null;
 }
 
 type Cosa = 'dashboard' | 'avvisi';
@@ -32,7 +34,7 @@ const APERTURA_MS = 30000;
 
 const { Title, Text } = Typography;
 
-const HomePanel: React.FC<HomePanelProps> = ({ loginInfo, onBannerClick, onApriDettaglio, onNaviga, puoAprire, puoNavigare, mostraWidget }) => {
+const HomePanel: React.FC<HomePanelProps> = ({ loginInfo, onBannerClick, onApriDettaglio, onNaviga, puoAprire, puoNavigare, mostraWidget, rigaWidget }) => {
   // Memoizzato per davvero: era ricalcolato a ogni disegno, quindi il useMemo qui
   // sotto non teneva e a ogni ridisegno si rileggeva localStorage e si ricalcolava
   // il riconoscitore di ogni avviso, testo per testo (e hpText puo' essere lungo).
@@ -178,6 +180,7 @@ const HomePanel: React.FC<HomePanelProps> = ({ loginInfo, onBannerClick, onApriD
           puoAprire={puoAprire}
           puoNavigare={puoNavigare}
           mostraWidget={ritorno}
+          rigaWidget={ritorno != null ? rigaWidget : null}
         />
       ) : hasContent ? (
         <div>

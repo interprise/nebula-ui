@@ -721,7 +721,7 @@ describe('SXADV-6276 «Torna al widget» dalla scheda nuova', () => {
     await schedaInUso();
     await rigaDallaHome('Fatture da incassare', 7);
     const nuova = schede().at(-1)!;
-    expect(nuova.daWidget).toEqual({ idWidget: 7, titolo: 'Fatture da incassare' });
+    expect(nuova.daWidget).toEqual({ idWidget: 7, titolo: 'Fatture da incassare', chiave: 'K1' });
     expect(scheda('tab_1').daWidget?.idWidget, 'la scheda di prima non prende il widget della riga').not.toBe(7);
     await cliccaCollegamento();
     expect(home()).toBeDefined();
