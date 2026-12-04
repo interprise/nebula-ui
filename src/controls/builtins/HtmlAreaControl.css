@@ -71,3 +71,51 @@
   height: 0;
   pointer-events: none;
 }
+
+/* Immagini (SXADV-6314 bis). Le maniglie restano afferrabili anche quando non
+ * si vedono: sporgono di mezza maniglia fuori dall'immagine, e passandoci sopra
+ * il mouse le rivela (:hover del contenitore). La vista del nodo avvolge l'<img> in
+ * [data-resize-container] > [data-resize-wrapper]; nel valore salvato resta il
+ * solo <img>. Selezionata (clic): contorno e velo del colore primario, come un
+ * oggetto in Word, cosi' si vede cosa cancella Canc (6314.1). Le maniglie agli
+ * angoli compaiono sull'immagine selezionata o sotto il mouse (6314.2). */
+.htmlarea .ProseMirror [data-resize-container] {
+  vertical-align: baseline;
+}
+.htmlarea .ProseMirror [data-resize-wrapper] img {
+  display: block;
+  max-width: none;
+}
+.htmlarea .ProseMirror .ProseMirror-selectednode[data-resize-container] [data-resize-wrapper] {
+  outline: 2px solid var(--app-primary);
+  outline-offset: 1px;
+}
+.htmlarea .ProseMirror .ProseMirror-selectednode[data-resize-container] [data-resize-wrapper]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--app-primary);
+  opacity: 0.18;
+  pointer-events: none;
+}
+.htmlarea .ProseMirror [data-resize-handle] {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--app-primary);
+  border-radius: 2px;
+  background: var(--app-surface, #fff);
+  opacity: 0;
+}
+.htmlarea .ProseMirror [data-resize-handle='top-left'] { transform: translate(-50%, -50%); cursor: nwse-resize; }
+.htmlarea .ProseMirror [data-resize-handle='bottom-right'] { transform: translate(50%, 50%); cursor: nwse-resize; }
+.htmlarea .ProseMirror [data-resize-handle='top-right'] { transform: translate(50%, -50%); cursor: nesw-resize; }
+.htmlarea .ProseMirror [data-resize-handle='bottom-left'] { transform: translate(-50%, 50%); cursor: nesw-resize; }
+.htmlarea .ProseMirror .ProseMirror-selectednode [data-resize-handle],
+.htmlarea .ProseMirror [data-resize-container]:hover [data-resize-handle],
+.htmlarea .ProseMirror [data-resize-state='true'] [data-resize-handle] {
+  opacity: 1;
+}
+.htmlarea.htmlarea-disabled [data-resize-handle] {
+  display: none;
+}

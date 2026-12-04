@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { ColorPicker } from 'antd';
 import type { AggregationColor } from 'antd/es/color-picker/color';
-import { useEditor, EditorContent, type Editor } from '@tiptap/react';
+import { useEditor, EditorContent, ResizableNodeView, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyle, Color, BackgroundColor } from '@tiptap/extension-text-style';
@@ -124,6 +124,61 @@ const EmbeddedImage = Image.extend({
       getAttrs: (el) => (EDITOR_IMG_SRC.test((el as HTMLElement).getAttribute('src') ?? '') ? null : false),
     }];
   },
+  // Ridimensionabile trascinando un angolo (SXADV-6314.2). La vista del nodo
+  // vive solo nell'editor: nel valore resta un <img> con width/height interi e
+  // nient'altro, cosi' si riapre nell'editor (hasForeignImage) e Outlook, che
+  // ignora i CSS, lo mostra alla stessa misura.
+  addNodeView() {
+    return ({ node, getPos, HTMLAttributes, editor }) => {
+      const img = document.createElement('img');
+      for (const [key, val] of Object.entries(HTMLAttributes)) {
+        if (val != null && key !== 'width' && key !== 'height') img.setAttribute(key, String(val));
+      }
+      const view = new ResizableNodeView({
+        element: img,
+        editor,
+        node,
+        getPos,
+        onCommit: (rawWidth, rawHeight) => {
+          const pos = getPos();
+          if (pos === undefined || !editor.isEditable) return;
+          const width = Math.round(rawWidth);
+          const height = Math.round(rawHeight);
+          // Un clic sulla maniglia senza trascinare chiama comunque il commit:
+          // non deve scrivere una misura che l'utente non ha scelto (ne' una
+          // misura nulla, se l'immagine non e' ancora disegnata).
+          const cur = getPos() === pos ? editor.state.doc.nodeAt(pos) : null;
+          if (!width || !height || (cur && cur.attrs.width === width && cur.attrs.height === height)) return;
+          // Il fuoco all'editor: le maniglie si afferrano anche senza esserci
+          // dentro, e Canc deve poi agire sull'immagine. updateAttributes
+          // rimpiazza il nodo e la selezione ricade nel testo: la si rimette,
+          // cosi' l'immagine resta evidenziata per un altro trascinamento.
+          editor.chain().focus().setNodeSelection(pos)
+            .updateAttributes(this.name, { width, height })
+            .setNodeSelection(pos).run();
+        },
+        onUpdate: (updated) => {
+          if (updated.type !== node.type) return false;
+          // Un src diverso ricrea la vista; la misura la rimette la vista a
+          // ogni aggiornamento (anche dopo un annulla).
+          const { width, height } = updated.attrs;
+          img.style.width = width ? `${width}px` : '';
+          img.style.height = height ? `${height}px` : '';
+          return updated.attrs.src === node.attrs.src;
+        },
+        options: {
+          directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+          min: { width: IMAGE_MIN_WIDTH, height: 1 },
+          max: { width: IMAGE_DISPLAY_WIDTH, height: Number.MAX_SAFE_INTEGER },
+          preserveAspectRatio: true,
+        },
+      });
+      // In sola lettura niente maniglie: la vista le monta sempre e le toglie
+      // solo al primo cambio di modificabilita'.
+      if (!editor.isEditable) (view as unknown as { removeHandles?: () => void }).removeHandles?.();
+      return view;
+    };
+  },
 });
 
 /** Il corpo si scrive come sorgente, non con l'editor. */
@@ -134,6 +189,9 @@ const needsSource = (value: string) =>
  *  restano fino a 1200 per gli schermi densi, ma Outlook ignora i CSS e senza
  *  attributo la mostrerebbe a grandezza piena, oltre la colonna di una mail. */
 const IMAGE_DISPLAY_WIDTH = 600;
+
+/** Sotto questa larghezza un'immagine trascinata non scende: resta afferrabile. */
+const IMAGE_MIN_WIDTH = 40;
 
 const HtmlAreaControl: ControlComponent = (props) => {
   const value = typeof props.control.value === 'string' ? props.control.value : '';
