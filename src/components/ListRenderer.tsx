@@ -9,6 +9,7 @@ import { Button, Dropdown, Pagination, Space, Tooltip, Typography } from 'antd';
 import { CheckOutlined, PlusOutlined, RightOutlined, FileExcelOutlined, PrinterOutlined, ExpandOutlined, CompressOutlined, ColumnWidthOutlined, ColumnHeightOutlined, LinkOutlined, VerticalRightOutlined, VerticalLeftOutlined } from '@ant-design/icons';
 import type { UITree, UIRow, UICell, UIControl, ListHeader, ListAction, ListColumn, ListRecord, RowEditData, ListTotals } from '../types/ui';
 import { buildTotalsBandRows, buildTotalsRow, totalsCellText, TOTALS_LABEL } from './listTotals';
+import { TotalsText } from './TotalsText';
 import { ELTYPE_PROMPT, ELTYPE_CONTENT, ELTYPE_SELECTOR, ELTYPE_SECTION_HEADER, ELTYPE_DUMMY } from '../types/ui';
 import { continuationTest } from './continuationRow';
 import { controls, isCellRenderable } from '../controls/registry';
@@ -163,8 +164,8 @@ const TotalsCellRenderer = (params: ICellRendererParams) => {
   // 'pre', not 'pre-line': a total wider than its column must not break after the
   // Σ prefix (the second line is hidden by the row height); it spills instead.
   // I valori a destra, come i numeri della colonna; l'etichetta «Totale» resta a sinistra.
-  const right = text !== TOTALS_LABEL;
-  return <span className="list-totals-cell" title={title ?? text} style={{ whiteSpace: 'pre', fontWeight: 600, ...(right ? { display: 'block', textAlign: 'right' } : {}) }}>{text}</span>;
+  // Il valore si seleziona e si copia (SXADV-6340).
+  return <TotalsText text={text} title={title} align={text !== TOTALS_LABEL ? 'right' : undefined} />;
 };
 
 /** Custom header for server-sorted columns — dispatches SortColumn without AG Grid's sort.
@@ -621,7 +622,7 @@ const BreakRowRenderer = (params: ICellRendererParams) => {
    AG Grid: chi disegna un comando dentro una cella lo aggiunge qui.
    Il selettore ci e' entrato con SXADV-5861 — apriva il micro-detail per un
    istante prima di navigare al detail integrale. */
-const ROW_ACTIVATION_IGNORE = '.list-cell-control, .selector-nav-cell, a[href], button, select, input, textarea, .ant-select, .ant-select-dropdown, .ant-btn, [role="combobox"], [role="option"]';
+const ROW_ACTIVATION_IGNORE = '.list-cell-control, .list-totals-cell, .selector-nav-cell, a[href], button, select, input, textarea, .ant-select, .ant-select-dropdown, .ant-btn, [role="combobox"], [role="option"]';
 
 /** Per quanto, tornando in lista, si riallinea la riga di partenza mentre le
  *  altezze delle righe si assestano (SXADV-5957.1). */
@@ -781,6 +782,8 @@ type ContCell = {
   style?: string;
   /** Suggerimento della cella (banda dei totali: il perché del «—»). */
   title?: string;
+  /** Cella di una banda dei totali: il testo si rende con TotalsText (SXADV-6340). */
+  totals?: boolean;
   /** Nome del controllo, dalle etichette della banda (SXADV-6294). */
   name?: string;
   /** La catenella verso contentViewName, se il server l'ha emessa per la cella:
@@ -829,6 +832,14 @@ const ContinuationCell = ({
         </span>
       );
     }
+  }
+  if (cell.totals) {
+    // Banda dei totali: valore copiabile, simbolo no (SXADV-6340).
+    return (
+      <span style={merged}>
+        <TotalsText text={cell.text ?? ''} title={cell.title} align="right" />
+      </span>
+    );
   }
   if (!cell.nav) {
     return cell.html
@@ -2192,7 +2203,7 @@ const ListRenderer: React.FC<ListRendererProps> = ({ ui, onAction, onChange, onG
       _continuationCells: b.cells.map((c) => ({
         text: c.text,
         colspan: c.colspan,
-        cls: c.text ? 'list-totals-cell' : undefined,
+        totals: !!c.text,
         style: 'white-space: pre; overflow: visible; font-weight: 600; text-align: right',
         title: c.title ?? (c.text || undefined),
       })),

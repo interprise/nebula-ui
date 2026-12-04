@@ -30,6 +30,19 @@ export function totalsCellText(col: ListColumnTotals | undefined): { text: strin
   return { text: lines.join('\n') };
 }
 
+/**
+ * SXADV-6340: una riga del testo dei totali divisa in simbolo e valore, perche' si
+ * selezioni e si copi solo il valore ("29.636,78 €", che Excel legge come numero).
+ * Prefisso = Σ o ⌀ all'inizio, seguito da uno spazio o da niente; altrimenti nessuno.
+ */
+export function splitTotalsLine(line: string): { prefix: string; value: string } {
+  for (const p of [SUM_PREFIX, AVG_PREFIX]) {
+    if (line === p) return { prefix: p, value: '' };
+    if (line.startsWith(p + ' ')) return { prefix: p, value: line.slice(p.length + 1) };
+  }
+  return { prefix: '', value: line };
+}
+
 /** Quante righe di testo porta la riga «Totale» (per l'altezza): solo le colonne della griglia. */
 export function totalsRowLines(totals: ListTotals | undefined): number {
   if (!totals?.columns) return 1;
