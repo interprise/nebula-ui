@@ -78,6 +78,13 @@ const App: React.FC = () => {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginTitle, setLoginTitle] = useState<string>();
   const [loginInfo, setLoginInfo] = useState<LoginInfo | null>(null);
+  /* Avvio dell'applicazione non completato (CORE: GetConfig risponde
+     `{initFailed:true, errors:[...]}` quando Application.init() e' fallito).
+     Al posto di login e menu si mostra il messaggio del server con la causa:
+     senza, la maschera di login tornava a ogni tentativo con l'errore solo
+     dopo l'invio delle credenziali. Come il legacy, che mostra il messaggio e
+     non apre ne' login ne' menu. */
+  const [startupError, setStartupError] = useState<string>();
   // Densita' tipografica scelta dall'utente (SXADV-5745). Sta qui e non piu' in
   // basso perche' il corpo del carattere e' un token del tema antd: va noto
   // prima che il ConfigProvider costruisca il tema, non dopo. La preferenza e'
@@ -139,6 +146,14 @@ const App: React.FC = () => {
       .then((url) => loadPlugin(url || DEFAULT_CONTROLS_PLUGIN_URL));
     configPromise.then(async (resp) => {
       const raw = resp as Record<string, unknown>;
+      if (raw.initFailed === true) {
+        const errs = (raw.errors as { message?: string }[] | undefined) ?? [];
+        const msg = errs.map((e) => e.message).filter(Boolean).join('\n');
+        setStartupError(msg || "Avvio dell'applicazione non completato.");
+        setShowLogin(false);
+        setConfigLoaded(true);
+        return;
+      }
       if (raw.loginTitle) setLoginTitle(raw.loginTitle as string);
       await pluginLoaded;
       // If the server returned an SSO redirect URL and we're not in the
@@ -374,7 +389,13 @@ const App: React.FC = () => {
                 senza guardie: montarla senza equivale a un errore in fase di
                 render. Se manca si resta sulla maschera — un caso non previsto
                 deve degradare in qualcosa di leggibile, non nel vuoto. */}
-            {!loggedIn || !loginInfo ? (
+            {startupError ? (
+              <Antd.Result
+                status="error"
+                title="Avvio dell'applicazione non completato"
+                subTitle={<span style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{startupError}</span>}
+              />
+            ) : !loggedIn || !loginInfo ? (
               showLogin ? (
                 <LoginForm onLogin={handleLogin} error={loginError} loading={loginLoading} title={loginTitle} />
               ) : null /* Auto-login in progress */
