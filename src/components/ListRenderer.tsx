@@ -8,7 +8,7 @@ import { applyRowEcho, pruneEcho, nameContinuationCells, CONT_NAME_PREFIX, type 
 import { Button, Dropdown, Pagination, Space, Tooltip, Typography } from 'antd';
 import { CheckOutlined, PlusOutlined, RightOutlined, FileExcelOutlined, PrinterOutlined, ExpandOutlined, CompressOutlined, ColumnWidthOutlined, ColumnHeightOutlined, LinkOutlined, VerticalRightOutlined, VerticalLeftOutlined } from '@ant-design/icons';
 import type { UITree, UIRow, UICell, UIControl, ListHeader, ListAction, ListColumn, ListRecord, RowEditData, ListTotals } from '../types/ui';
-import { buildTotalsBandRows, buildTotalsRow, totalsCellText } from './listTotals';
+import { buildTotalsBandRows, buildTotalsRow, totalsCellText, TOTALS_LABEL } from './listTotals';
 import { ELTYPE_PROMPT, ELTYPE_CONTENT, ELTYPE_SELECTOR, ELTYPE_SECTION_HEADER, ELTYPE_DUMMY } from '../types/ui';
 import { continuationTest } from './continuationRow';
 import { controls, isCellRenderable } from '../controls/registry';
@@ -162,7 +162,9 @@ const TotalsCellRenderer = (params: ICellRendererParams) => {
   if (!text) return null;
   // 'pre', not 'pre-line': a total wider than its column must not break after the
   // Σ prefix (the second line is hidden by the row height); it spills instead.
-  return <span className="list-totals-cell" title={title ?? text} style={{ whiteSpace: 'pre', fontWeight: 600 }}>{text}</span>;
+  // I valori a destra, come i numeri della colonna; l'etichetta «Totale» resta a sinistra.
+  const right = text !== TOTALS_LABEL;
+  return <span className="list-totals-cell" title={title ?? text} style={{ whiteSpace: 'pre', fontWeight: 600, ...(right ? { display: 'block', textAlign: 'right' } : {}) }}>{text}</span>;
 };
 
 /** Custom header for server-sorted columns — dispatches SortColumn without AG Grid's sort.
@@ -2191,7 +2193,7 @@ const ListRenderer: React.FC<ListRendererProps> = ({ ui, onAction, onChange, onG
         text: c.text,
         colspan: c.colspan,
         cls: c.text ? 'list-totals-cell' : undefined,
-        style: 'white-space: pre; overflow: visible; font-weight: 600',
+        style: 'white-space: pre; overflow: visible; font-weight: 600; text-align: right',
         title: c.title ?? (c.text || undefined),
       })),
     }));
