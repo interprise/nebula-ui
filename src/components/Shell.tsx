@@ -47,6 +47,7 @@ import type {
   SessionPanel,
 } from '../types/ui';
 import { continuationTest } from './continuationRow';
+import { isJobStillRunning } from './jobPolling';
 import Toolbar from './Toolbar';
 import AttachmentsBar from './AttachmentsBar';
 import { viewHasOlapCube } from './olap/detect';
@@ -820,7 +821,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
     [getActiveTabState]
   );
 
-  const processResponseInnerRef = useRef<(tabKey: string, resp: ServerResponse) => void>(() => {});
+  const processResponseInnerRef = useRef<(tabKey: string, resp: ServerResponse, replay?: ConfirmReplay) => void>(() => {});
 
   // `showPct`: il job ha dichiarato all'avvio (uiData.showProgress e
   // uiData.progress) di gestire la percentuale. Solo allora la si mostra, come
@@ -828,8 +829,13 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   // Ext.MessageBox.wait senza numero). Un comando che non la gestisce lascia
   // il progress della Session a 0 per tutta l'attesa — il Bilancio per minuti —
   // e uno 0% fermo sembra un blocco (SXADV-6309).
+  //
+  // `replay`: la richiesta che ha avviato il job. Se il job finisce con una
+  // domanda (CONFIRMATION), OK la rigioca con la risposta, come il legacy
+  // (ui.js: origOptions); senza, la risposta finiva su un Post qualunque e
+  // l'azione non ripartiva (SXADV-6349).
   const pollProgress = useCallback(
-    async (tabKey: string, sid: string, showPct: boolean) => {
+    async (tabKey: string, sid: string, showPct: boolean, replay?: ConfirmReplay) => {
       let delay = 500;
       const poll = async (): Promise<void> => {
         const resp = await api.checkProgress(sid);
@@ -838,10 +844,17 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
         if (showPct && progress != null && progress >= 0 && progress < 100) {
           updateTabState(tabKey, { progressPct: progress });
         }
-        // Job complete: progress is -1 or 100, or no trackAsynchJob flag
-        if (!resp.trackAsynchJob || progress === -1 || progress === 100) {
+        // Il job e' finito quando la risposta porta il risultato (pagina
+        // rifatta, errori, domande) o non dice piu' trackAsynchJob. Finche' il
+        // job e' vivo JSONProgress manda SOLO {progress, trackAsynchJob}, piu'
+        // millisToRestart se e' previsto un riavvio (CORE, JSONProgressCommand;
+        // regola in jobPolling.ts). progress -1 o 100 li' vuol dire "l'azione si e'
+        // chiusa, il thread sta ancora rendendo la pagina". Fermarsi li' perdeva
+        // il risultato, e con esso la domanda di Contabilizza documenti in
+        // Fatt. massiva (SXADV-6349).
+        if (!isJobStillRunning(resp)) {
           updateTabState(tabKey, { loading: false, progressPct: undefined });
-          processResponseInnerRef.current(tabKey, resp);
+          processResponseInnerRef.current(tabKey, resp, replay);
           const add = asyncAddWaitRef.current;
           if (add && add.tabKey === tabKey) {
             asyncAddWaitRef.current = null;
@@ -1312,7 +1325,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
         updateTabState(tabKey, { loading: true, progressPct: undefined });
         const showPct = resp.uiData?.showProgress === true && resp.uiData?.progress === true;
         updateTabState(tabKey, { jobWait: !showPct });
-        pollProgress(tabKey, tabSid, showPct);
+        pollProgress(tabKey, tabSid, showPct, replay);
         return;
       }
       processResponseInner(tabKey, resp, replay);

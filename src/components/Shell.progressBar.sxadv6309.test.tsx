@@ -487,7 +487,11 @@ describe('SXADV-6309 4. alla risposta finale il velo sparisce e la pagina c\'e\'
     expect(s!.ui?.viewName).toBe('bilancioDetail');
   });
 
-  it('progress 100 chiude l\'attesa anche col polling che dice ancora trackAsynchJob', async () => {
+  // Il titolo diceva "progress 100 chiude l'attesa anche col polling che dice
+  // ancora trackAsynchJob": da SXADV-6349 non e' piu' vero per la risposta che
+  // dice solo {trackAsynchJob, progress: 100} (job vivo, si continua). Qui
+  // chiude perche' la risposta porta la pagina: quello e' il risultato.
+  it('una risposta che porta la pagina chiude l\'attesa anche se dice ancora trackAsynchJob', async () => {
     job('menu.bil', { trackAsynchJob: true, showProgress: true });
     await voceDiMenu('menu.bil');
     await giro(inCorso(0));
