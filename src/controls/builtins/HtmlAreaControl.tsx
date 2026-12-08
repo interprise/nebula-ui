@@ -35,8 +35,74 @@ const FREEMARKER_DIRECTIVE = /<\/?[#@]|\[\/?[#@]|\$\{[^}]*[<>&]/;
  *  se sono di quelle che sa tenere (vedi hasForeignImage, SXADV-6314). */
 const FOREIGN_HTML = /<\/?(?:table|tbody|thead|tfoot|tr|td|th|font|center|html|head|body|style|title|meta|iframe|form|input|map|area|video|audio|object|embed|svg)\b/i;
 
+/** I soli tag che lo schema dell'editor conosce. Ogni altro tag di un valore
+ *  HTML (`<sup>` e `<small>` di CKEditor, `<o:p>` di Word, `<label>`, `<script>`,
+ *  un `<Mario>` scritto in mezzo all'HTML…) alla prima modifica sparirebbe:
+ *  `m<sup>2</sup>` diventerebbe `m2`. Stesso elenco della UI legacy
+ *  (htmleditor/src/rules.js, REMEDIATION-0812). */
+const EDITOR_TAGS = new Set(('p br b strong i em u s strike del a span h1 h2 h3 h4 h5 h6 ul ol li '
+  + 'blockquote pre code hr img div').split(' '));
+
+function hasUnknownTag(value: string): boolean {
+  for (const tag of value.matchAll(/<\/?([a-z][^\s/>]*)/gi)) {
+    if (!EDITOR_TAGS.has(tag[1].toLowerCase())) return true;
+  }
+  return false;
+}
+
+/** Commenti (anche i condizionali `<!--[if mso]>` delle email), DOCTYPE, CDATA:
+ *  l'editor li butta alla prima modifica, col contenuto del condizionale. */
+const MARKUP_DECLARATION = /<!/;
+
+/** Un'interpolazione FreeMarker dentro un tag, cioe' in un attributo
+ *  (`style="color:${colore}"`): il browser scarterebbe lo stile non valido. */
+const FREEMARKER_IN_TAG = /<[^>]*[$#]\{/;
+
+/** I nomi dei tag HTML veri che un corpo puo' contenere. */
+const HTML_TAG_NAMES = new Set(('a abbr b big blockquote body br caption center cite code col colgroup dd del div dl dt '
+  + 'em font h1 h2 h3 h4 h5 h6 head hr html i img ins li mark meta ol p pre q s small span strike strong style '
+  + 'sub sup table tbody td tfoot th thead title tr tt u ul').split(' '));
+
 /** Un tag HTML vero, per nome: un `<Mario>` scritto come segnaposto non lo e'. */
-const HTML_TAG = /<\/?(?:a|abbr|b|big|blockquote|body|br|caption|center|cite|code|col|colgroup|dd|del|div|dl|dt|em|font|h[1-6]|head|hr|html|i|img|ins|li|mark|meta|ol|p|pre|q|s|small|span|strike|strong|style|sub|sup|table|tbody|td|tfoot|th|thead|title|tr|tt|u|ul)(?:\s[^<>]*)?\/?>/i;
+const HTML_TAG = new RegExp(`</?(?:${[...HTML_TAG_NAMES].join('|')})(?:\\s[^<>]*)?/?>`, 'i');
+
+/** Gli attributi che l'editor conserva, oltre a `style` (hasForeignStyle) e agli
+ *  `<img>` (hasForeignImage). Sono anche quelli che l'editor stesso scrive: un
+ *  link (`target`, `rel`), un elenco numerato che parte da 3 (`start`, `type`),
+ *  un blocco di codice con linguaggio (`<code class="language-…">`), cosi' quel
+ *  che l'editor salva si riapre nell'editor. Gli altri (`class`, `id`, `dir`,
+ *  `lang`…) alla prima modifica sparirebbero. */
+const LINK_HREF = /^\s*(?:(?:https?|ftps?|mailto|tel|callto|sms|cid|xmpp):|[^a-z\s]|[a-z0-9+.-]+(?:[^a-z+.:-]|$))/i;
+
+const KEPT_ATTRS: Record<string, Record<string, RegExp>> = {
+  // L'href che l'estensione Link accetta (isAllowedUri, protocolli di default):
+  // uno vuoto, `file:` o `javascript:` lo scarta e il link diventa testo.
+  a: { href: LINK_HREF, target: /[^]*/, rel: /[^]*/, class: /[^]*/, title: /[^]*/ },
+  ol: { start: /^\d+$/, type: /^[1aAiI]$/ },
+  code: { class: /^language-\S+$/ },
+};
+
+/** Un attributo che l'editor perderebbe, su un tag HTML vero (i nomi di
+ *  HTML_TAG: un `<Nome Cognome>` e' un segnaposto, non un tag con un attributo).
+ *  Anche un `<a>` senza href, che l'editor fa testo semplice, e la lingua di un
+ *  `<code>` in linea: la tiene solo il blocco `<pre><code>`. */
+function hasForeignAttr(value: string): boolean {
+  for (const tag of value.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/gi)) {
+    const name = tag[1].toLowerCase();
+    if (name === 'img' || !HTML_TAG_NAMES.has(name)) continue;
+    const kept = KEPT_ATTRS[name];
+    const attrs = [...tag[2].matchAll(/([^\s=/]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)];
+    if (name === 'a' && !attrs.some((attr) => attr[1].toLowerCase() === 'href')) return true;
+    const inPre = name === 'code' && /<pre\b[^>]*>\s*$/i.test(value.slice(0, tag.index));
+    for (const attr of attrs) {
+      const attrName = attr[1].toLowerCase();
+      if (attrName === 'style') continue;
+      const rule = kept && Object.hasOwn(kept, attrName) && (name !== 'code' || inPre) ? kept[attrName] : null;
+      if (!rule || !rule.test(attr[2] ?? attr[3] ?? attr[4] ?? '')) return true;
+    }
+  }
+  return false;
+}
 
 /** Come il server (EmailBodyFormat.htmlLinesToParagraphs): `& < >` scritti come
  *  entita', tranne le entita' gia' scritte; gli spazi ripetuti restano. */
@@ -45,7 +111,8 @@ const escapeLine = (text: string) =>
     .replace(/&(?!(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});)/gi, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/(?<= ) /g, '&nbsp;');
+    // Senza lookbehind: Safari prima della 16.4 non lo legge.
+    .replace(/ {2,}/g, (run) => ` ${'&nbsp;'.repeat(run.length - 1)}`);
 
 /** Il valore da dare all'editor. Un corpo scritto come testo a capo (un template
  *  email nato "Testo", o salvato a capo in una TextArea) per l'HTML sarebbe una
@@ -181,9 +248,16 @@ const EmbeddedImage = Image.extend({
   },
 });
 
+/** Un testo scritto a capo senza nessun tag HTML vero: editorContent lo mostra
+ *  come testo (con `< > &` come entita'), quindi un `<Mario>` o un `<VAR>` scritti
+ *  come segnaposto restano visibili e non c'e' markup da perdere (SXADV-5948). */
+const isPlainText = (value: string) => value.includes('\n') && !HTML_TAG.test(value);
+
 /** Il corpo si scrive come sorgente, non con l'editor. */
 const needsSource = (value: string) =>
-  FREEMARKER_DIRECTIVE.test(value) || FOREIGN_HTML.test(value) || hasForeignStyle(value) || hasForeignImage(value);
+  FREEMARKER_DIRECTIVE.test(value) || (!isPlainText(value) && (
+    FOREIGN_HTML.test(value) || MARKUP_DECLARATION.test(value) || FREEMARKER_IN_TAG.test(value)
+    || hasUnknownTag(value) || hasForeignStyle(value) || hasForeignImage(value) || hasForeignAttr(value)));
 
 /** La larghezza a cui un'immagine si mostra (attributo `width`): i pixel veri
  *  restano fino a 1200 per gli schermi densi, ma Outlook ignora i CSS e senza
@@ -225,7 +299,17 @@ const RichHtmlArea = ({
   // null = non ancora misurato: il primo valore (quello del server) si accetta
   // sempre, anche se e' gia' oltre il limite, e si puo' solo accorciare.
   const lastAccepted = useRef<string | null>(null);
-  const initialValue = editorContent(typeof control.value === 'string' ? control.value : '');
+  const rawValue = typeof control.value === 'string' ? control.value : '';
+  const initialValue = editorContent(rawValue);
+  // Aprire non e' modificare (REMEDIATION-0812). L'editor riscrive l'HTML che
+  // riceve (`<b>` -> `<strong>`, `&egrave;` -> `è`, testo a capo -> `<p>`):
+  // "modificato" vuol dire diverso da come l'editor ha mostrato il valore
+  // all'apertura (`baseline`), e finche' non lo e' il campo tiene il valore del
+  // server (`original`) e onChange non parte. Una modifica annullata fino a
+  // tornare li' rimette il valore del server.
+  const baseline = useRef<string | null>(null);
+  const original = useRef(rawValue);
+  const changed = useRef(false);
 
   const editor = useEditor({
     // StarterKit brings bold/italic/underline/strike, headings, lists, quote,
@@ -234,7 +318,11 @@ const RichHtmlArea = ({
     // (`<span style="background-color…/color…">`, `text-align:center`) so
     // editing an existing banner doesn't silently strip its formatting.
     extensions: [
-      StarterKit,
+      // trailingNode: false. Altrimenti un contenuto che finisce con un elenco,
+      // un titolo o un <hr> riceve un <p></p> in fondo alla prima transazione:
+      // l'HTML non torna piu' quello dell'apertura (nemmeno annullando) e il
+      // campo risulta modificato (REMEDIATION-0812).
+      StarterKit.configure({ trailingNode: false }),
       TextStyle,
       Color,
       BackgroundColor,
@@ -264,6 +352,7 @@ const RichHtmlArea = ({
     editable: !disabled,
     onCreate: ({ editor }) => {
       lastAccepted.current = editor.isEmpty ? '' : editor.getHTML();
+      baseline.current = lastAccepted.current;
     },
     onUpdate: ({ editor }) => {
       // Serialize to HTML; an empty document stores '' (not TipTap's "<p></p>")
@@ -278,6 +367,13 @@ const RichHtmlArea = ({
         return;
       }
       lastAccepted.current = html;
+      if (html === baseline.current) {
+        if (!changed.current) return;
+        changed.current = false;
+        store(original.current);
+        return;
+      }
+      changed.current = true;
       store(html);
     },
     onBlur: () => commit(),
@@ -294,12 +390,25 @@ const RichHtmlArea = ({
     const incoming = editorContent(typeof control.value === 'string' ? control.value : '');
     const current = editor.isEmpty ? '' : editor.getHTML();
     if (incoming !== current) {
-      editor.commands.setContent(incoming, { emitUpdate: false });
+      // Fuori dalla cronologia: un Ctrl+Z non deve riportare il valore di prima,
+      // che l'editor salverebbe come modifica (REMEDIATION-0812).
+      editor.chain()
+        .command(({ tr }) => { tr.setMeta('addToHistory', false); return true; })
+        .setContent(incoming, { emitUpdate: false })
+        .run();
       lastAccepted.current = editor.isEmpty ? '' : editor.getHTML();
     }
+    // Un valore del server e' una nuova apertura.
+    original.current = typeof control.value === 'string' ? control.value : '';
+    baseline.current = editor.isEmpty ? '' : editor.getHTML();
+    changed.current = false;
   }, [editor, control.value]);
 
   useEffect(() => {
+    // setEditable emette un 'update' anche senza modifiche: serve, perche' le
+    // maniglie delle immagini (ResizableNodeView) si accendono e spengono su
+    // quell'evento. Non cambia l'HTML, quindi onUpdate non lo conta come
+    // modifica (confronto con baseline).
     editor?.setEditable(!disabled);
   }, [editor, disabled]);
 
@@ -310,7 +419,12 @@ const RichHtmlArea = ({
       style={{ width: '100%' }}
     >
       {editor && !disabled && (
-        <HtmlAreaToolbar editor={editor} onSource={() => onSource(editor.isEmpty ? '' : editor.getHTML())} />
+        <HtmlAreaToolbar
+          editor={editor}
+          // Non modificato: il sorgente e' il valore del server, non la sua
+          // riscrittura da parte dell'editor.
+          onSource={() => onSource(changed.current ? (editor.isEmpty ? '' : editor.getHTML()) : original.current)}
+        />
       )}
       <EditorContent editor={editor} id={control.id || fieldName} />
     </div>
