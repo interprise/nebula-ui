@@ -834,8 +834,11 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
   // domanda (CONFIRMATION), OK la rigioca con la risposta, come il legacy
   // (ui.js: origOptions); senza, la risposta finiva su un Post qualunque e
   // l'azione non ripartiva (SXADV-6349).
+  // Le schede che stanno seguendo un lavoro (polling di JSONProgress in corso).
+  const jobTabsRef = useRef<Set<string>>(new Set());
   const pollProgress = useCallback(
     async (tabKey: string, sid: string, showPct: boolean, replay?: ConfirmReplay) => {
+      jobTabsRef.current.add(tabKey);
       let delay = 500;
       const poll = async (): Promise<void> => {
         const resp = await api.checkProgress(sid);
@@ -853,6 +856,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
         // il risultato, e con esso la domanda di Contabilizza documenti in
         // Fatt. massiva (SXADV-6349).
         if (!isJobStillRunning(resp)) {
+          jobTabsRef.current.delete(tabKey);
           updateTabState(tabKey, { loading: false, progressPct: undefined });
           processResponseInnerRef.current(tabKey, resp, replay);
           const add = asyncAddWaitRef.current;
@@ -885,6 +889,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
         }
         throw e;
       } finally {
+        jobTabsRef.current.delete(tabKey);
         api.endTrackedJob();
         updateTabState(tabKey, { jobWait: undefined });
       }
@@ -926,7 +931,10 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       // always drop the loading overlay that handleMenuClick/handleAction/
       // replay raised, so a menu click can't leave the tab spinning (or the
       // HomePanel showing behind a dialog) — SXADV-5470.0.
-      const update: Partial<TabState> = { loading: false, progressPct: undefined };
+      // Tranne mentre la scheda segue un lavoro: una risposta arrivata nel
+      // frattempo (il rifiuto JOB_IN_CORSO di un secondo clic) non e' la fine del
+      // lavoro, e togliere il velo lasciava premere altro mentre gira (SXADV-6346).
+      const update: Partial<TabState> = jobTabsRef.current.has(tabKey) ? {} : { loading: false, progressPct: undefined };
       // Resolve a pending breadcrumb-back (armed by the crumb's onClick).
       // BackTo can refuse to move — dirty transaction, stale viewstate id —
       // and then the server re-renders the CURRENT view, so the trail must
@@ -1509,7 +1517,10 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       const n = Number(p.id.substring(1));
       const key = `tab_${n}`;
       fvs[key] = {};
-      return { key, label: p.title || `Sessione ${n}`, sid: p.id, menuId: p.menuId, formValues: fvs[key], formCaptions: {}, restorePending: true };
+      // L'etichetta che la scheda aveva prima dell'F5: la voce di menu da cui e'
+      // stata aperta, come in handleMenuClick; il titolo della vista se non ce n'e'.
+      const label = (p.menuId ? findMenuLabel(menuItems, p.menuId) : undefined) || p.title || `Sessione ${n}`;
+      return { key, label, sid: p.id, menuId: p.menuId, formValues: fvs[key], formCaptions: {}, restorePending: true };
     });
     // Le schede aperte dopo il ripristino non devono riusare il sid di una
     // Session gia' viva: il contatore riparte dal massimo ricostruito.
@@ -1518,7 +1529,7 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
     setTabs(restored);
     setActiveTab(restored[0].key);
     void loadRestoredTab(restored[0]);
-  }, [initialPanels, loadRestoredTab, setActiveTab]);
+  }, [initialPanels, menuItems, loadRestoredTab, setActiveTab]);
 
   /* "Aggiungi alla dashboard" (SXADV-62): il pulsante compare sulle liste, e la
      finestra chiede al server la bozza con gli stessi filtri che verranno
