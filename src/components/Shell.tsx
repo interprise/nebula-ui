@@ -1191,6 +1191,14 @@ const Shell: React.FC<ShellProps> = ({ menuItems, initialPanels, sessionLimit = 
       if (resp.newRecord && update.ui) {
         update.ui = { ...update.ui, newRecord: true };
       }
+      // Il titolo della pagina dipende dal record ("... - Nuovo Record" finche' e'
+      // in inserimento, "... - Dettaglio" dopo il Salva), ma il template in cache
+      // porta quello del record su cui e' nato. Il server lo manda a parte, alla
+      // radice, su M / MC / D: lo si applica sopra la copia idratata, mai sul
+      // template in cache (SXADV-6346).
+      if (typeof resp.pageTitle === 'string' && update.ui) {
+        update.ui = { ...update.ui, title: resp.pageTitle };
+      }
       if (resp.toolbar) update.toolbar = resp.toolbar;
       if (resp.uiData) {
         update.uiData = resp.uiData;

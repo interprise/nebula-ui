@@ -548,6 +548,10 @@ export interface ServerResponse {
   // Per-record too: the detail on screen is an unsaved new record (insert
   // state). Drives the initial testata/tabs split (SXADV-5691).
   newRecord?: boolean;
+  // Per pagina e per record anche il titolo ("... - Nuovo Record" / "... -
+  // Dettaglio"): il server lo manda su M / MC / D, il client lo mette in
+  // ui.title sopra il template in cache (SXADV-6346).
+  pageTitle?: string;
   path?: string;
   // Tree pane: the freshly rendered label (and hint) of the node just located,
   // for the tree the selection came from. The label is a server-side ViewInfo
