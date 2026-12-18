@@ -65,12 +65,23 @@ export const withPostDecorations = (
   // legacy addPostDecoration. Il server non la manda mai insieme a docIcon.
   const help = control.docIcon ? undefined : control.helpIcon;
 
+  // Lo <span> c'e' SEMPRE, anche senza icone: se comparisse e sparisse con
+  // loro, React rimonterebbe il controllo alla risposta del Post, e il nodo
+  // che aveva il fuoco uscirebbe dal documento. Link e "+" compaiono e
+  // spariscono col valore — e in qualche resa del server anche i loro
+  // descrittori (il "+" per riga di un List, il link della resa FULL) — quindi
+  // l'unica struttura stabile e' quella che non dipende da nessuno dei due.
+  // Senza icone lo <span> e' `display: contents` (.post-decorations-none): non
+  // fa riquadro, e il campo si impagina come se fosse da solo nella cella.
+  // Dopo una scelta col mouse dalla tendina di un lookup (Elemento di
+  // Estrazioni Dati: vuoto senza icone, pieno col link) il fuoco restava su
+  // <body>, o tornava solo se il ripristino arrivava dopo il rimontaggio
+  // (SXADV-6353).
   const hasDecorations = nav || add || hasLookup || isMandatoryIcon || hasNegation || postPrompt || help;
-  if (!hasDecorations) return element;
 
   const fieldName = control.name || control.id || '';
   return (
-    <span className="post-decorations">
+    <span className={hasDecorations ? 'post-decorations' : 'post-decorations-none'}>
       {element}
       {/* Dopo il campo, come il legacy (addNegationCheckBox, SXADV-5647.4). */}
       {hasNegation && (

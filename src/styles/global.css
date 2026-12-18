@@ -1595,6 +1595,13 @@ body[style*="cursor: wait"] * {
   gap: 3px;
   width: 100%;
 }
+/* Lo stesso involucro quando il campo non ha icone: c'e' solo perche' la
+ * struttura non cambi quando le icone compaiono (SXADV-6353, vedi
+ * withPostDecorations). Nessun riquadro: il campo si impagina come se fosse da
+ * solo nella cella, come prima. */
+.post-decorations-none {
+  display: contents;
+}
 /* Il campo cede i pochi pixel che servono alle icone, non viceversa.
  * Un elemento flex non scende sotto il proprio min-content, e per un controllo
  * con una larghezza dichiarata in pixel il min-content E' quella larghezza:

@@ -617,6 +617,18 @@ export function getFieldName(control: UIControl): string {
   return control.name || control.id || '';
 }
 
+/** L'id DOM dell'elemento che riceve il fuoco di un campo: l'`id` del server
+ *  se c'e', altrimenti il nome di campo ("nome.viewstate", unico nella
+ *  maschera). Il CORE manda `id` solo nella resa FULL: nel percorso normale a
+ *  due fasi (METADATA/DATA) il descrittore porta solo `name`, e senza un id
+ *  sull'input il fuoco non si poteva ridare dopo un ricaricamento — dopo una
+ *  scelta col mouse da una tendina o dal calendario restava su <body> e il TAB
+ *  finiva su "Esci" (SXADV-6353, gia' SXADV-5680). `undefined`, mai `""`,
+ *  quando non c'e' nessuno dei due. */
+export function controlDomId(control: UIControl): string | undefined {
+  return control.id || control.name || undefined;
+}
+
 /** Wire-form name for a query field's negation ("$not") flag. The server reads
  *  it as `controlName + "$not" + "." + viewstateId` (the `$not` infix sits
  *  BEFORE the viewstate-id suffix — see UIControl.getControlName(item,vs,"$not")).
@@ -831,10 +843,10 @@ export function useCommonProps(
   control: UIControl,
   liveValue?: unknown,
 ): CommonInputProps {
-  const { id, hint, disabled, editable } = control;
+  const { hint, disabled, editable } = control;
   const isDisabled = !!disabled || editable === false;
   return {
-    id,
+    id: controlDomId(control),
     title: hint,
     disabled: isDisabled,
     status: mandatoryStatus(control, liveValue),
@@ -868,6 +880,7 @@ export function useControlChange(
   const command = (control.command as string) || 'Post';
   const navpath = (control.navpath as string) || '';
   const option1 = (control.option1 as string) || '';
+  const domId = controlDomId(control);
   return useCallback(
     (val: unknown, caption?: FieldCaption) => {
       onChange(fieldName, val, caption);
@@ -878,7 +891,7 @@ export function useControlChange(
         // (SXADV-5740.0). Qui si arma solo il ripiego: se una scelta da un
         // popup (calendario) ha lasciato il fuoco su <body>, torna a questo
         // campo (SXADV-5680).
-        captureFocusBeforeReload(control.id);
+        captureFocusBeforeReload(domId);
         // Let the reload return the fresh toolbar: it stages an edit, so the
         // server's dirty state changes and Annulla/Salva must reflect it (was
         // skipped for bandwidth, but that left Annulla stuck disabled after an
@@ -886,7 +899,7 @@ export function useControlChange(
         onAction(command, { navpath, option1 });
       }
     },
-    [fieldName, reload, command, navpath, option1, onChange, onAction, control.id],
+    [fieldName, reload, command, navpath, option1, onChange, onAction, domId],
   );
 }
 
@@ -911,6 +924,7 @@ export function useCommitReload(
   const command = (control.command as string) || 'Post';
   const navpath = (control.navpath as string) || '';
   const option1 = (control.option1 as string) || '';
+  const domId = controlDomId(control);
   const dirtyRef = useRef(false);
   const store = useCallback(
     (val: unknown) => {
@@ -922,8 +936,8 @@ export function useCommitReload(
   const commit = useCallback(() => {
     if (!reload || !dirtyRef.current) return;
     dirtyRef.current = false;
-    captureFocusBeforeReload(control.id);
+    captureFocusBeforeReload(domId);
     onAction(command, { navpath, option1 });
-  }, [reload, command, navpath, option1, onAction, control.id]);
+  }, [reload, command, navpath, option1, onAction, domId]);
   return { store, commit };
 }

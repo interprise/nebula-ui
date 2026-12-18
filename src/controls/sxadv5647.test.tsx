@@ -113,8 +113,12 @@ describe('withPostDecorations — quando compare la casella not', () => {
     expect(decorate(ctl(), QUERY)).not.toContain('negation-box');
   });
 
-  it('senza nessuna decorazione il campo resta nudo, senza involucro', () => {
-    expect(decorate(ctl({ negation: true }), DETAIL)).toBe(FIELD);
+  // Senza decorazioni il campo non prende il riquadro `.post-decorations`: si
+  // impagina da solo. Lo <span> c'e' comunque, ma `display: contents`
+  // (.post-decorations-none), perche' la struttura non cambi quando un'icona
+  // compare col valore (SXADV-6353): prima qui il campo era proprio nudo.
+  it('senza nessuna decorazione il campo resta senza riquadro', () => {
+    expect(decorate(ctl({ negation: true }), DETAIL)).toBe(`<span class="post-decorations-none">${FIELD}</span>`);
   });
 
   it('negationValue dal server si vede spuntato', () => {

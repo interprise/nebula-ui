@@ -2,7 +2,7 @@ import React from 'react';
 import { Checkbox } from 'antd';
 import type { ControlComponent } from '../types';
 import type { UIControl } from '../../types/ui';
-import { useControlChange, useSyncedState } from '../helpers';
+import { controlDomId, useControlChange, useSyncedState } from '../helpers';
 import { withPostDecorations } from '../decorations';
 
 /** Boolean/checkbox needs local state because Shell's handleFieldChange only
@@ -36,7 +36,7 @@ const BooleanInner: React.FC<{
     };
     return (
       <Checkbox
-        id={control.id}
+        id={controlDomId(control)}
         className="query-tristate"
         checked={!isNull && boolVal}
         indeterminate={isNull}
@@ -48,7 +48,7 @@ const BooleanInner: React.FC<{
 
   return (
     <Checkbox
-      id={control.id}
+      id={controlDomId(control)}
       checked={boolVal}
       disabled={isDisabled}
       onChange={(e) => {
