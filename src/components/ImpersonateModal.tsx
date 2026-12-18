@@ -34,9 +34,12 @@ const ImpersonateModal: React.FC<ImpersonateModalProps> = ({ open, onClose, onSu
     setSubmitting(true);
     try {
       const resp = await api.postAction2('Impersonate', { username });
-      const r = resp as unknown as { errors?: unknown[] };
+      const r = resp as unknown as { errors?: Array<{ message?: string }> };
       if (r.errors && r.errors.length > 0) {
-        form.setFields([{ name: 'username', errors: ['Utente non trovato'] }]);
+        // Il testo del server: oltre all'utente sconosciuto puo' essere un lavoro in
+        // corso nella Sessione 1, che fa rifiutare l'impersonazione (SXADV-6307).
+        const testo = r.errors.map((e) => e?.message).find((m) => !!m?.trim()) ?? 'Utente non trovato';
+        form.setFields([{ name: 'username', errors: [testo] }]);
         return; // keep the dialog open
       }
       close();
