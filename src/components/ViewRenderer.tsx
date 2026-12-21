@@ -630,7 +630,9 @@ const NestedTabSplit: React.FC<{
       <div
         className={`view-split-form view-nested-form${resizing ? ' view-split-form--resizing' : ''}`}
         style={manualPct != null
-          ? { flex: `0 0 ${manualPct}%`, maxHeight: 'none' }
+          // 0 1: se non c'e' posto per tutto si stringe la testata, che scorre da
+          // se', e non spunta una barra su .tab-content (SXADV-6300.2).
+          ? { flex: `0 1 ${manualPct}%`, maxHeight: 'none' }
           : { maxHeight: `${NESTED_FORM_MAX_PCT}%` }}
       >
         <TabContentTable
@@ -1937,12 +1939,26 @@ const DetailFormView: React.FC<Omit<ViewRendererProps, 'onEditRow' | 'fillHeight
     if (!container) return;
     const startY = e.clientY;
     const rect = container.getBoundingClientRect();
-    const startPct = formFlexBasisPct;
+    // Testata e area sotto sono i fratelli della maniglia. Si parte dall'altezza
+    // VERA della testata e non si va oltre il posto che c'e': con `flex: 0 1`
+    // la testata puo' essere piu' bassa della percentuale chiesta, e partire
+    // da quella lasciava un tratto in cui la maniglia non seguiva il mouse
+    // (SXADV-6300.2; come NestedTabSplit).
+    const handle = e.currentTarget as HTMLElement | null | undefined;
+    const formEl = handle?.previousElementSibling as HTMLElement | null | undefined;
+    const bottomEl = handle?.nextElementSibling as HTMLElement | null | undefined;
+    const formH = formEl?.getBoundingClientRect().height;
+    const startPct = formH != null && rect.height > 0 ? (formH / rect.height) * 100 : formFlexBasisPct;
+    const bottomMin = bottomEl ? parseFloat(getComputedStyle(bottomEl).minHeight) || 0 : 0;
+    const roomPct = formH != null && bottomEl && rect.height > 0
+      ? ((formH + bottomEl.getBoundingClientRect().height - bottomMin) / rect.height) * 100
+      : 90;
+    const maxPct = Math.max(10, Math.min(90, roomPct));
     setResizing(true);
     const onMove = (ev: MouseEvent) => {
       const dy = ev.clientY - startY;
       const deltaPct = (dy / rect.height) * 100;
-      const next = Math.min(90, Math.max(10, startPct + deltaPct));
+      const next = Math.min(maxPct, Math.max(10, startPct + deltaPct));
       setManualPct(next);
     };
     const onUp = () => {
@@ -1989,7 +2005,12 @@ const DetailFormView: React.FC<Omit<ViewRendererProps, 'onEditRow' | 'fillHeight
               className={`view-split-form${flowSections ? ' view-split-form--flow' : ''}${resizing ? ' view-split-form--resizing' : ''}`}
               onMouseMove={edgeScroll.onMouseMove}
               onMouseLeave={edgeScroll.onMouseLeave}
-              style={flowSections ? undefined : bottomShows ? { flex: `0 0 ${formFlexBasisPct}%`, maxHeight: 'none' } : { flex: '1 1 0', minHeight: 0 }}
+              // La percentuale e' dell'intera vista, titolo e barra azioni compresi, e
+              // l'area sotto ha un minimo di 120px: con `0 0` la somma passava l'altezza
+              // disponibile (anche a 1920x950 su una fattura) e .tab-content prendeva
+              // una seconda barra che, scorrendo, portava via toolbar e catenella.
+              // Con `0 1` cede la testata, che ha gia' la sua barra (SXADV-6300.2).
+              style={flowSections ? undefined : bottomShows ? { flex: `0 1 ${formFlexBasisPct}%`, maxHeight: 'none' } : { flex: '1 1 0', minHeight: 0 }}
             >
               <table ref={tableRef} className="layout-table" style={tableStyle}>
                 <tbody>

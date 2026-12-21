@@ -2642,6 +2642,20 @@ body[style*="cursor: wait"] * {
   background: #f0f2f5;
   scrollbar-width: thin;
 }
+/* SXADV-6300.2: ogni area che scorre dentro la vista e' anche il riferimento
+   dei suoi elementi posizionati. AG Grid mette accanto a ogni griglia un
+   .ag-aria-description-container (position: absolute, 1px, per i lettori di
+   schermo); senza un antenato posizionato piu' vicino si agganciava a
+   .tab-content, e quelli delle liste piu' in basso lo allungavano oltre il
+   fondo: compariva una seconda barra di pagina che, scorrendo, portava via
+   toolbar e catenella. Cosi' restano dentro l'area che scorre e tagliati da
+   lei. */
+.view-body,
+.view-split-form,
+.view-split-bottom--stacked,
+.view-flow {
+  position: relative;
+}
 .view-split-body {
   display: contents;
 }
