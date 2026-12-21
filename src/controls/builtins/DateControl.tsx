@@ -24,6 +24,13 @@ function useLocalDayjs(controlValue: unknown, fmt: string): [Dayjs | null, (v: D
   return useSyncedDerived(controlValue, (v) => (v ? dayjs(v as string, fmt) : null));
 }
 
+/** `previewValue={false}` su tutti i picker (SXADV-6304): l'anteprima di antd scrive
+ *  nell'input, in grigio, il giorno o l'ora sotto il mouse. Oltre a far sembrare
+ *  "spento" il valore appena scelto (6304.2), sul mousedown del giorno il blur
+ *  dell'input legge quel testo come digitato e lo conferma (`useFlexibleDateBlur`):
+ *  il clic arriva su un valore gia' uguale, rc-picker non chiama `onChange` e
+ *  `restorePickerFocus` non parte, cosi' il fuoco cade su <body> (6304.1). Il
+ *  legacy non aveva anteprima. */
 export const DateControl: ControlComponent = ({ control, pageType, onAction, onChange }) => {
   const handleChange = useControlChange(control, onChange, onAction);
   const dateFmt = javaToDayjsFormat(control.format) || 'DD/MM/YYYY';
@@ -51,6 +58,7 @@ export const DateControl: ControlComponent = ({ control, pageType, onAction, onC
       placeholder=""
       style={{ minWidth: pickerWidthForFormat(dateFmt, 10), ...commonProps.style }}
       preserveInvalidOnBlur
+      previewValue={false}
       onChange={(d, dateStr) => { commit(d, dateStr as string); restorePickerFocus(); }}
       onBlur={onBlur}
     />,
@@ -87,6 +95,7 @@ export const TimeControl: ControlComponent = ({ control, pageType, onAction, onC
       placeholder=""
       style={{ minWidth: pickerWidthForFormat('HH:mm', 5), ...commonProps.style }}
       preserveInvalidOnBlur
+      previewValue={false}
       onChange={(t, timeStr) => { commit(t, timeStr as string); restorePickerFocus(); }}
       onBlur={onBlur}
     />,
@@ -123,6 +132,7 @@ export const TimestampControl: ControlComponent = ({ control, pageType, onAction
       placeholder=""
       style={{ minWidth: pickerWidthForFormat(tsFmt, 16), ...commonProps.style }}
       preserveInvalidOnBlur
+      previewValue={false}
       onChange={(d, dateStr) => { commit(d, dateStr as string); restorePickerFocus(); }}
       onBlur={onBlur}
     />,

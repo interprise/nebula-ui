@@ -216,6 +216,31 @@ export function useFlexibleDateBlur(
       // Il testo da interpretare sta solo nell'input.
       if (!(e.target instanceof HTMLInputElement)) return;
       const raw = e.target.value?.trim();
+      // Il fuoco passa al pannello del calendario (mousedown su un giorno, un'ora,
+      // OK). Un testo nel formato esatto (anche quello che l'input mostra dopo un
+      // clic su una cella, in attesa di OK) rc-picker lo conosce gia' e lo
+      // conferma lui: confermarlo qui gli faceva trovare un valore uguale, niente
+      // `onChange`, niente `restorePickerFocus`, fuoco su <body> (SXADV-6304.1).
+      // Un testo libero ('1115') invece rc-picker non lo capisce: lo si interpreta
+      // qui come prima. In entrambi i casi, e anche quando si risceglie il valore
+      // che il campo ha gia' (rc-picker non chiama `onChange`), il fuoco va
+      // rimesso nel campo a mano quando il pannello lo lascia cadere su <body>.
+      const dropdown = e.relatedTarget instanceof Element ? e.relatedTarget.closest('.ant-picker-dropdown') : null;
+      if (dropdown) {
+        const input = e.target;
+        const onPanelFocusOut = (ev: Event) => {
+          const to = (ev as globalThis.FocusEvent).relatedTarget;
+          if (to instanceof Node && dropdown.contains(to)) return; // si muove dentro il pannello
+          dropdown.removeEventListener('focusout', onPanelFocusOut);
+          if (to && to !== document.body) return; // il fuoco va altrove di proposito
+          requestAnimationFrame(() => {
+            const a = document.activeElement;
+            if (input.isConnected && (!a || a === document.body)) input.focus();
+          });
+        };
+        dropdown.addEventListener('focusout', onPanelFocusOut);
+      }
+      if (dropdown && raw && typedExactValue(raw, fmt, currentValue) !== undefined) return;
       if (!raw) {
         // Emptied via keyboard (Canc/Backspace). With `preserveInvalidOnBlur`
         // the picker keeps the controlled `value` prop and visually restores

@@ -143,6 +143,7 @@ export const DateCellEditor = React.forwardRef(
         size="small"
         style={{ width: '100%' }}
         preserveInvalidOnBlur
+        previewValue={false} // SXADV-6304: niente anteprima grigia, vedi DateControl
         autoFocus
       />
     );
